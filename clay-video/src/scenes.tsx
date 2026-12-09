@@ -57,7 +57,7 @@ export const S1: React.FC<SceneProps> = ({mouth}) => {
   const z = interpolate(f, [0, 6, 25], [5, 2.6, 2.3], clamp);
   return (
     <AbsoluteFill>
-      <Bg a="#ffe14d" b="#ff3c00" rayColor="rgba(255,255,255,0.3)" />
+      <Bg a="#ffe14d" b="#ff3c00" rayColor="rgba(255,255,255,0.14)" />
       <Stage floor={false} cam={{pos: [shake, 2.7 + shake * 0.5, z], look: [0, 2.65, 0], fov: 40, roll: shake * 0.6}}>
         <Girl expr="shock" mouth={Math.max(mouth, 0.6)} pose={{armL: 2.6, armR: 2.6, armLx: -0.6, armRx: -0.6, headTilt: -0.15}} />
       </Stage>
@@ -94,7 +94,7 @@ export const S3: React.FC<SceneProps> = () => {
   const sp = useSp();
   return (
     <AbsoluteFill>
-      <Bg a="#c77dff" b="#5a189a" rayColor="rgba(255,255,255,0.2)" />
+      <Bg a="#c77dff" b="#5a189a" rayColor="rgba(255,255,255,0.1)" />
       <Stage cam={{pos: [0, 4, interpolate(f, [0, 45], [6, 10.5], clamp)], look: [0, 1.6, 0], fov: 38}}>
         <group position={[0, 0.14, 0]} rotation={[0, f * 0.05, 0]}>
           <BathScale />
@@ -157,7 +157,7 @@ export const S5: React.FC<SceneProps> = () => {
   const impact = f > 8 && f < 18 ? Math.sin(f * 3) * 0.12 : 0;
   return (
     <AbsoluteFill>
-      <Bg a="#ff5d8f" b="#7b2cbf" rayColor="rgba(255,255,255,0.3)" />
+      <Bg a="#ff5d8f" b="#7b2cbf" rayColor="rgba(255,255,255,0.14)" />
       <Stage cam={{pos: [impact, 3.5 + impact, 7.5], look: [0, 1.4, 0], fov: 38, roll: impact}}>
         <group position={[0, 0.14, 0]} scale={[1.4, 1.4 - (f > 8 && f < 14 ? 0.15 : 0), 1.4]}>
           <BathScale />
@@ -179,7 +179,7 @@ export const S6: React.FC<SceneProps> = ({mouth}) => {
   return (
     <AbsoluteFill>
       <Bg a="#3c096c" b="#10002b" rayColor="rgba(199,125,255,0.15)" />
-      <AbsoluteFill style={{background: 'radial-gradient(circle at 50% 50%, rgba(255,255,255,0.25), transparent 45%)'}} />
+      <AbsoluteFill style={{background: 'radial-gradient(circle at 50% 50%, rgba(255,255,255,0.12), transparent 45%)'}} />
       <Stage cam={{pos: [0.6, 2.8, interpolate(f, [0, 40], [4.2, 3.0], clamp)], look: [0, 2.55, 0], fov: 38, roll: -0.12}} keyColor="#e0aaff">
         <group rotation={[0, -0.25, 0]}>
           <Girl expr="smirk" mouth={mouth} blink={blinkAt(f, 40, 10)} pose={{armL: 2.4, armLx: -1.2, lean: 0.15, headTilt: -0.15, headTurn: 0.2}} />
@@ -280,7 +280,7 @@ export const S8: React.FC<SceneProps> = () => {
   const up = interpolate(f, [8, 30], [0, 1], {...clamp, easing: Easing.out(Easing.back(2))});
   return (
     <AbsoluteFill>
-      <Bg a="#ffbe0b" b="#fb5607" rayColor="rgba(255,255,255,0.25)" />
+      <Bg a="#ffbe0b" b="#fb5607" rayColor="rgba(255,255,255,0.12)" />
       <Stage cam={{pos: [interpolate(f, [0, 12], [-6, -1.5], {...clamp, easing: Easing.out(Easing.cubic)}), 3.6, 9], look: [0, 1.6, 0], fov: 38}}>
         <group position={[0, 0.14, 0]} scale={1.5} rotation={[0, -0.3, 0]}>
           <BathScale />
@@ -351,7 +351,7 @@ export const S11: React.FC<SceneProps> = ({mouth, dur}) => {
   const jump = Math.max(0, Math.sin(f * 0.18)) * 0.35;
   return (
     <AbsoluteFill>
-      <Bg a="#ffd6ff" b="#8338ec" rayColor="rgba(255,255,255,0.25)" />
+      <Bg a="#ffd6ff" b="#8338ec" rayColor="rgba(255,255,255,0.12)" />
       <Stage cam={{pos: [Math.sin(orbit) * 8.5, 2.6, Math.cos(orbit) * 8.5], look: [0, 2.9, 0], fov: 38}}>
         <group position={[0, jump, 0]}>
           <Girl expr="happy" mouth={mouth} blink={blinkAt(f, 50)} pose={{armL: 2.5 + Math.sin(f * 0.3) * 0.2, armR: 2.5 + Math.cos(f * 0.3) * 0.2, hairSway: Math.sin(f * 0.25)}} />

@@ -4,7 +4,7 @@ import {WORDS} from './timeline';
 
 export const FONT = "'Lilita One', 'Inter Display', sans-serif";
 
-export const Bg: React.FC<{a: string; b: string; rays?: boolean; rayColor?: string; dots?: boolean}> = ({a, b, rays = true, rayColor = 'rgba(255,255,255,0.12)', dots = true}) => {
+export const Bg: React.FC<{a: string; b: string; rays?: boolean; rayColor?: string; dots?: boolean}> = ({a, b, rays = true, rayColor = 'rgba(255,255,255,0.07)', dots = true}) => {
   const f = useCurrentFrame();
   return (
     <AbsoluteFill style={{background: `radial-gradient(circle at 50% 42%, ${a} 0%, ${b} 75%)`, overflow: 'hidden'}}>
@@ -24,7 +24,7 @@ export const Bg: React.FC<{a: string; b: string; rays?: boolean; rayColor?: stri
           const x = (i * 137) % 1080;
           const y = ((i * 263 - f * (2 + (i % 4))) % 2100 + 2100) % 2100 - 100;
           const s = 18 + (i % 5) * 14;
-          return <div key={i} style={{position: 'absolute', left: x, top: y, width: s, height: s, borderRadius: '50%', background: 'rgba(255,255,255,0.18)'}} />;
+          return <div key={i} style={{position: 'absolute', left: x, top: y, width: s, height: s, borderRadius: '50%', background: 'rgba(255,255,255,0.09)', filter: 'blur(3px)'}} />;
         })}
     </AbsoluteFill>
   );
@@ -112,8 +112,8 @@ export const Captions: React.FC = () => {
           <span
             key={i}
             style={{
-              fontFamily: FONT, fontSize: 104, textTransform: 'uppercase', color: w.hot ? '#ffd60a' : '#fff',
-              WebkitTextStroke: '14px #1d1033', paintOrder: 'stroke fill', textShadow: '0 9px 0 #1d1033',
+              fontFamily: FONT, fontSize: 96, textTransform: 'uppercase', color: w.hot ? '#ffd60a' : '#fff',
+              WebkitTextStroke: '14px #1d1033', paintOrder: 'stroke fill', textShadow: '0 9px 0 #1d1033, 0 18px 30px rgba(0,0,0,0.35)',
               transform: `scale(${shown ? (active ? 1.08 + (1 - sp) * 0.25 : 1) : 0.6}) translateY(${shown ? 0 : 30}px)`,
               opacity: shown ? 1 : 0, display: 'inline-block',
             }}
