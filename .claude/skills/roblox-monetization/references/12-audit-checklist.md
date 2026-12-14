@@ -143,7 +143,7 @@ Receipt safety is the highest-weighted group because it governs whether players 
   - Severity: Blocker.
   - Fix: roblox-dev:roblox-datastores skill, 05-economy-safety.md.
 
-- [ ] **R7. Unknown ProductId handled deliberately.** A receipt for a ProductId the code does not recognize is logged and not granted. The return value for that case is chosen on purpose and tested in Studio, because it determines whether Roblox keeps retrying the receipt. The audit does not assume a return value; it checks that one was decided and tested.
+- [ ] **R7. Unknown ProductId handled deliberately.** A receipt for a ProductId the code does not recognize is logged and not granted. It returns `NotProcessedYet` (never `PurchaseGranted`, which would take Robux for nothing), so Roblox retries after the product is added to the config. See `11-luau-implementation.md` §3.
   - Pass: the unknown-product branch exists, logs, grants nothing, and has a tested decision value.
   - Severity: Major (Blocker if the product is listed and sellable).
   - Fix: 11-luau-implementation.md.

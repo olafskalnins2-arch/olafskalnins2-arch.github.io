@@ -596,13 +596,13 @@ Speaker anecdote, for context only: a 24-hour base lock sold at the base entranc
 | Stage | Pack | Robux | Amount | Currency per Robux | Value index | Bonus % | Minutes-of-play | Minutes per Robux | % of next goal | Flags |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Early | Small | 49 | 1,000 | 20.41 | 1.00 | 0 | 25 | 0.51 | 11.1 | |
-| Early | Medium | 99 | 2,400 | 24.24 | 1.19 | 19 | 60 | 0.61 | 26.7 | |
-| Early | Large | 199 | 5,500 | 27.64 | 1.35 | 35 | 137.5 | 0.69 | 61.1 | |
+| Early | Medium | 99 | 2,400 | 24.24 | 1.19 | 19 | 60 | 0.61 | 26.7 | MIN |
+| Early | Large | 199 | 5,500 | 27.64 | 1.35 | 35 | 137.5 | 0.69 | 61.1 | MIN |
 | Early | Jumbo | 499 | 15,000 | 30.06 | 1.47 | 47 | 375 | 0.75 | 166.7 | MIN, GOAL |
-| Mid | Small | 49 | 1,000 | 20.41 | 1.00 | 0 | 2.5 | 0.05 | 0.1 | |
-| Mid | Jumbo | 499 | 15,000 | 30.06 | 1.47 | 47 | 37.5 | 0.08 | 1.7 | |
+| Mid | Small | 49 | 1,000 | 20.41 | 1.00 | 0 | 2.5 | 0.05 | 11.1 | |
+| Mid | Jumbo | 499 | 15,000 | 30.06 | 1.47 | 47 | 37.5 | 0.08 | 166.7 | MIN, GOAL |
 
-Reading the example: at early stage the jumbo pack buys 375 minutes of early income and skips the next goal, so it is flagged. The fix is to gate the jumbo pack to the mid stage, or to lower its amount. At mid stage the same pack is far below the minutes flag. The stage gate solves the flag without changing the price, and that is the reason the stage gate is the first fix. The jump from small to medium is 1.19, under the jump flag.
+Reading the example: the next major goal is the same 9,000-coin upgrade at both stages, so the percent column is comparable across rows. At early stage the medium and large packs are flagged for minutes, and the jumbo pack buys 375 minutes of early income and skips the upgrade in one purchase. At mid stage the small pack is cheap in minutes, but the jumbo still buys 37.5 minutes and still skips the upgrade. Gating the jumbo pack to mid stage clears the early flags only. The mid-stage flags remain, so the fix is to reduce the jumbo's amount or relabel it as a late-game anchor, and to check the coin sink before the price changes. Changing the Robux price first would hide the problem. The jump from small to medium is 1.19, under the jump flag.
 
 **Experiment card (illustrative).**
 
