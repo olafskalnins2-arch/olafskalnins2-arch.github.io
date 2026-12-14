@@ -282,8 +282,8 @@ Do not offer every option at once on a small screen. Two or three buttons with c
 
 - The formulas for total cost of a bulk buy and the maximum affordable quantity are in `/home/user/olafskalnins2-arch.github.io/.claude/skills/roblox-core-loop/references/06-progression-engine.md`, section 5.3 (bulk buying) and section 5.4 (maximum affordable). Use the worked-number checks there before trusting any formula.
 - The server-side code for the same formulas, including the bulk-cost and max-affordable functions, is in `/home/user/olafskalnins2-arch.github.io/.claude/skills/roblox-core-loop/references/11-luau-implementation.md`, section 5 (Curve). Use it for implementation. Do not copy its code into a critique.
-- Note on a discrepancy: `11-deliverables-and-code.md` in this folder does not contain a BulkBuy section. Its Part 2 covers twist code (configuration, flags, telemetry, spawn, wiring). Do not cite it for bulk-buy code. The two files above are the correct sources.
-- Roblox's `11-deliverables-and-code.md` is the place to put any twist-related bulk-buy change, if the twist itself adds one.
+- Server-authoritative bulk-buy code (buy 1 / buy N / buy max, with rate limiting and an atomic wallet commit) is in `11-deliverables-and-code.md` §2.6 `BulkBuy`. If the project already uses the roblox-core-loop `Curve` module, reuse its math instead of duplicating it.
+- If the approved twist itself adds a bulk-buy mechanic, put the twist code under Part 2 of `11-deliverables-and-code.md` (the twist-code section), and take the bulk-cost math from the two files above.
 
 ## 5. Device testing protocol
 
@@ -420,7 +420,7 @@ Order plan items by the fix order in section 2.5. Do not put a large change ahea
 - A bulk button with a fixed label ("Buy 100") that does not match what the player can afford.
 - Recommending a travel shortcut at the start of the game, which removes a reward the player should earn.
 - Stating exact default touch control positions, safe-area property names, or text-constraint names from memory. Verify them in the current docs.
-- Citing `11-deliverables-and-code.md` for bulk-buy code. It has no BulkBuy section. Use roblox-core-loop files 06 and 11 instead.
+- Writing new bulk-buy math when `11-deliverables-and-code.md` §2.6 or the roblox-core-loop `Curve` module already covers it.
 - Repeating first-minute file 09 or 10 in full. Cite the section and add only what this file adds.
 - Recording a child's face, voice, or identity during the little cousin test without a parent's permission.
 - Marking device checks "passed" when no real device was tested.
