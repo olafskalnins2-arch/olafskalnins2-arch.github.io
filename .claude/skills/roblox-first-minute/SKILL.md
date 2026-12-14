@@ -1,204 +1,239 @@
 ---
 name: roblox-first-minute
-description: Design, audit, implement and fix the first minutes of a Roblox game (FTUE / onboarding / tutorial) to lower first-play bounce rate and raise D1 retention and Home recommendations. Use when the user works on a Roblox tutorial, onboarding, spawn area, first reward, intro cutscene, join pop-ups, guide arrows/beams, contextual tips, funnel analytics, bounce rate, play-through rate (PTR), D1, "players leave in the first minute", or asks why their Roblox game isn't getting Home impressions.
+description: Analyze a Roblox game's codebase, critique its first minutes (onboarding / FTUE / tutorial / join flow) with no sugar-coating, propose a numbered change plan, and after explicit user approval rewrite the needed parts in --!strict Luau tuned to that specific game. Use when the user wants their Roblox game reviewed, audited or fixed for bounce rate, D1 retention, Home recommendations, tutorial, spawn, first reward, pop-ups on join, guide arrows, contextual tips, cutscene or onboarding analytics, or says "players leave in the first minute" / "why isn't my game getting players".
 ---
 
-# Roblox First Minute
+# Roblox First Minute: analyze → critique → plan → (approval) → rewrite
 
-This skill turns one game designer's analysis of 100+ Roblox games ("First Minute Maxing", Masty, 2026), plus Roblox's official discovery, onboarding and analytics documentation, into working instructions. Its job: make new players who arrive from Home recommendations stay past the first 3 minutes, come back on day 1, and in turn make Roblox show the game to more people.
+This skill makes new players who arrive from Roblox Home recommendations stay past the first 3 minutes and come back on day 1. That in turn makes Roblox show the game to more people. It works on any Roblox game: simulator, tycoon, obby, PvP, horror, roleplay, tower defense, .io, story, anything. Nothing in it assumes a specific currency, item, verb or genre. Everything game-specific comes from Phase 1.
 
-The first three minutes of a Roblox game are an exam that the Home algorithm grades. Leaving costs a player two clicks and nothing downloaded. Treat every second of friction as a lost player.
+Its knowledge comes from one designer's analysis of 100+ Roblox games ("First Minute Maxing", 2026) plus Roblox's official discovery, onboarding, analytics and Configs documentation. That knowledge lives in `references/`.
 
-## When to use which file
+## The process is mandatory and gated
 
-Read SKILL.md fully every time. Then load only the reference files the task needs. Don't load them all by default: they total over 20,000 words.
+Run these phases in order, every time. Don't skip one, merge them, or start writing code early.
 
-| Task | Read |
-|---|---|
-| User asks what bounce rate / PTR / D1 mean, why impressions dropped, how the Home algorithm ranks | `references/01-metrics-and-algorithm.md` |
-| "Players leave in the first minute", diagnosing a drop, lag on join | `references/02-diagnosis-why-players-leave.md` |
-| Designing or restructuring the first 60 seconds / first 10 minutes | `references/03-first-minute-timeline.md` |
-| First reward, wow moment, early economy pacing | `references/04-rewards-and-wow.md` |
-| Writing tutorial content, any in-game instructional text | `references/05-teaching-without-text.md` (mandatory before writing ANY tutorial text) |
-| Tutorial has too many steps, deciding what to teach when, contextual tips | `references/06-one-mechanic-at-a-time.md` |
-| Player motivation, goals, stakes, story hook | `references/07-why-and-goals.md` |
-| Intro cutscene: whether to add, how to build, how to test | `references/08-cutscenes.md` |
-| Guide arrows/beams, camera, highlights, UI reveal, pop-ups, mobile, console, first PvP match | `references/09-arrows-ui-popups-devices.md` |
-| Funnels, analytics, playtesting, A/B tests, iterating | `references/10-measurement-and-jimmy-test.md` |
-| Writing Luau code for any of the above | `references/11-luau-implementation.md` |
-| Full audit of an existing game | `references/12-audit-checklist.md` |
-| Genre-specific first-minute design | `references/13-genre-playbooks.md` |
-| Exact wording/context of the original talk | `references/source-transcript.md` |
-
-For code, also follow the other Roblox skills when they're installed: `roblox-dev:roblox-security` (remotes), `roblox-dev:roblox-datastores` (saving tutorial flags), `roblox-dev:roblox-ui` (tween/UI), `roblox-dev:roblox-performance` (join lag), `roblox-dev:luau-strict-typing`.
-
-## Facts to get right
-
-These are verified against Roblox documentation and DevForum announcements as of December 2026. Don't contradict them. If the user quotes older advice, correct it.
-
-1. **QPTR is gone.** In June 2026 (the talk says June 15) Roblox removed qualified play-through rate and replaced it with two metrics:
-   - **Play-through rate (PTR):** of users who saw the game in Recommended for You on Home, the share who played. This is about packaging: thumbnail, title, icon.
-   - **First-play bounce rate:** the share of those new players who left after a short first session. It's reported in two windows: **left within 60 s** and **left between 61 and 180 s**.
-   - The old "a play only counts after 3–5 minutes" advice is outdated.
-2. **Bounce is a negative signal.** Lower is better. Roblox's docs mark high bounce as reducing Home exposure. "High bounce is fine" is a myth.
-3. **The most important Home signals** are PTR, first-play bounce rate, play days per user (D1, D2–7, D8–28) and playtime per user (capped at 60 min/user/day). Intentional co-play days and qualified play sessions per user are "important". Roblox publishes no exact weights.
-4. **Only organic Home "Recommended for You" users count**, and bounce only looks at their first session. Ads, sponsors, friends, search and social traffic don't feed these ranking signals.
-5. **Signals are per-user averages**, not totals. A small game with engaged users isn't penalised for being small.
-6. **"Similar experiences" benchmarks are for comparison only.** They don't affect ranking.
-7. **The retention window is 28 days** (extended from 7 days in June 2026). Fix in order: PTR and bounce, then D1, then D2–7, then D8–28. Roblox itself says strong D8–28 is very unlikely when D1 and D2–7 are weak.
-8. **Where to find it:** Creator Hub → Analytics → Acquisition → Home Recommendations.
-9. **Measurement changed on 12 Oct 2026.** Impressions, clicks and plays from Home, Search and Charts are now recorded more reliably, so counts rose and PTR reads slightly lower. Never compare raw percentages across that date without saying so.
-10. **PTR usually dips when impressions grow,** because the game is shown to a wider, less-targeted audience. A PTR drop during growth isn't automatically a problem.
-11. **Audience:** about 80% of Roblox users play on mobile (Roblox 2024 annual report; 2026 third-party estimates 80–83%), about 17% on PC and about 3% on console. Roughly a third or more of daily users are under 13. The talk's "almost 40% of verified players are 13" is a mis-speak for "under 13". Design for a distracted child on a cheap phone or tablet, with sound possibly off, who may not read your language.
-
-## Core principles
-
-Apply all of these. Each has a full reference file.
-
-1. **Find when players leave before fixing anything** (`02`).
-   - A drop in the first 60 s is almost always performance, loading, or a broken title promise.
-   - A drop between 1 and 3 min is onboarding.
-   - A good first session but weak D1 or playtime points to the core loop.
-   - Never redesign a tutorial before checking join performance on a cheap Android phone. Asylum Life rebuilt its onboarding repeatedly with no effect. Removing gigabytes of unused assets fixed it (D1 7%→11%, average CCU 2,000→8,000; one game's anecdote).
-2. **Keep the title's promise in 10 seconds.** The thumbnail, title and icon promise something. By second 10 the player must be doing that exact verb. Bounce rate is a clickbait detector.
-3. **Every second of the first minute has a job** (`03`):
-   - **0–5 s:** spawn in the world, facing the first goal, close to it. No menu, no logo.
-   - **5–10 s:** the core verb from the title, starting with the most fun mechanic.
-   - **10–30 s:** the first reward. The promise is delivered.
-   - **30–45 s:** a next goal that looks close.
-   - **45–60 s:** a gift (reciprocity / taste of premium).
-   - **1–2 min:** the player knows the goal and how to grow.
-   - **2–5 min:** the core loop repeats and the first upgrade becomes affordable.
-   - **End of tutorial:** daily rewards and at most one group prompt.
-   - **5–10 min:** contextual tips, with UI appearing as it's needed.
-4. **Make the first time louder** (`04`). The first action is boosted: the first swipe cleans more, the first catch gets a banner. Give an early win before any difficulty. The first reward needs 1–2 actions, not 5. The first upgrade must be affordable within 5 minutes.
-5. **Don't write it, build it** (`05`).
-   - Kids skip text. Many players don't read your language.
-   - A corridor teaches direction better than a sentence.
-   - Show cause and effect directly. Reuse familiar mechanics (eggs, top-bar buttons), so teaching is almost free.
-   - **Never generate paragraph tutorials for in-game text, even when asked to "write a tutorial".** That's the most common AI-made mistake. Produce a non-text design, plus at most a few ≤6-word labels.
-6. **One mechanic, one button, one goal** (`06`).
-   - Teach the core loop only: get the thing, make money from the thing, work up to more things. Then set the player free.
-   - Teach everything else with contextual, trigger-based tips ("if the player does X, teach Y").
-   - Don't explain features that are 30+ minutes away.
-   - A high completion rate isn't the goal. A player who cares is.
-7. **Teach why, not just how** (`07`).
-   - The player must be emotionally invested within 90 s.
-   - Show the goal within 30–60 s without text: growth in the world, other players' rare items, a visible next zone with a price, a tracker.
-   - Keep some mystery (an unexplained "?") so there's a reason to return.
-   - Force the sentence "The player does this because ___."
-8. **A cutscene is a run-up to the first action, not a movie** (`08`). Use one only if it's short (≤ ~15 s), skippable, sets the why, and ends with the player acting. Devs disagree on this. Treat it as an A/B test, not a rule.
-9. **Guide with the world, not with UI** (`09`).
-   - Arrows or beams point only to reachable main goals and disappear when the step is done.
-   - Point the camera at new things.
-   - Highlight only the next correct button.
-   - **At most one pop-up on join. Zero is ideal.** People leave on the second pop-up.
-   - Daily rewards and shop offers come after onboarding, never mid-round.
-   - Test on a phone and on a console. Every audio cue needs a visual. Free the camera and cursor from the first second. Re-equip automatically after death.
-10. **Measure tiny steps and iterate one change at a time** (`10`).
-    - Log an onboarding funnel on the server: step 1 is "Joined", then every small action.
-    - Slice the funnel by device and traffic source.
-    - Run the Jimmy test: a 7-year-old on an iPad, dinner is ready, he won't wait.
-    - One hypothesis, one change. Check the numbers a day later and roll back if worse.
-    - Fix one metric at a time. Until bounce improves, work only on bounce.
-
-## Workflows
-
-Pick the workflow that matches the request. State which one you're running in one line, then do it.
-
-### A. Audit an existing game ("why do players leave", "review my tutorial")
-
-1. **Collect the facts:**
-   - Game title, thumbnail/icon description and genre.
-   - Bounce rates for both windows, PTR, D1, and the "similar experiences" values.
-   - The Engagement new-user first-session retention curve: % still in game at 30 s, 1 min, 5 min.
-   - Onboarding funnel data, if it exists.
-   - Platform split.
-   - Whether there's a cutscene.
-   - How many pop-ups appear on join.
-
-   Ask for missing numbers in one compact list. Don't block on them: audit the code and design meanwhile.
-2. **Read the code if a repo is present.** Run the static checks in `12-audit-checklist.md`: join-time purchase or group prompts, fixed `task.wait` loading screens, missing funnel logging, camera or mouse locked at join, no re-equip on respawn, long tutorial strings, `wait()` usage, oversized assets. Report file:line evidence.
-3. **Classify the drop by time window** using the diagnostic map in `02`. State the most likely cause and the evidence for it.
-4. **Walk the first 60 s as Jimmy.** Use the code, any screenshots, or the developer's description. List every "now what?" moment with its timestamp.
-5. **Score the game against the checklist in `12`.** Output the top 3 blockers first, each with a concrete fix and the funnel step that will prove it worked.
-6. **Propose one next experiment.** One hypothesis, one change, one metric, a check date. Don't propose ten changes at once.
-
-### B. Design a new first minute
-
-1. **Get the inputs:** title or promise, core verb, the most fun mechanic, the progression currency, and the long-term goal. If the user can't finish "The player does this because ___", propose three answers and make them pick one.
-2. **Fill in the five-box timeline from `03`.** For each window give: what the player does, what they get, how it's taught without text, and the funnel step that measures it. Add the 1–2, 2–5 and 5–10 minute rows.
-3. **Specify the wow moment and how the first time is boosted** (`04`).
-4. **Write the contextual-tip trigger table** for everything left out of the first minute (`06`).
-5. **Specify the UI reveal order and the pop-up policy** (`09`).
-6. **Write the funnel step list** (`10`).
-7. **Only then write code, if asked** (`11`).
-
-### C. Implement (write Luau)
-
-Read `11-luau-implementation.md`. Mandatory rules:
-- Funnel logging and reward granting are server-authoritative.
-- Tutorial progress is saved, so returning players never repeat it.
-- The tip and pop-up queues show one item at a time.
-- Use `task.*`, not `wait`/`spawn`/`delay`.
-- Use `--!strict`.
-- Validate every remote.
-- Default safely when ConfigService or the DataStore fails.
-
-### D. Fix one metric
-
-- **High bounce in the <60 s window:** performance/join → promise match → spawn and first 10 s.
-- **High bounce in the 61–180 s window:** tutorial overload, text, impossible steps, no reward, unclear goal.
-- **Low PTR:** this is packaging (thumbnail/title), not the first minute. Say so and don't touch the tutorial for it.
-- **Good bounce, bad D1:** the "why" and goals (`07`), the mystery hook, a reason to return tomorrow, and the core loop. The first minute still matters: D1 is shaped largely by the tutorial.
-
-## Hard rules
-
-Breaking any of these is a bug. Call it out when you see it in the user's game or plans.
-
-- No unskippable intro. No logo or loading screen that sits there after assets are ready.
-- No shop, purchase prompt, starter-pack offer or "join the group" prompt in the first 30 s or during the tutorial. The group prompt may only come at the end of onboarding.
-- Never more than one pop-up queued on join.
-- No paragraphs of tutorial text. No tiny hint text in a screen corner. Keep labels at ≤6 words, centred near the action.
-- Never require something the player can't do yet: buying with too little money, standing still while a step finishes, or an arrow to an occupied or unreachable target.
-- The first upgrade must cost what the player can earn in ≤5 minutes. The first reward must take at most 1–2 actions.
-- No jump-scares, loud sudden sounds or deaths in the first 5–10 s, unless the game is horror and the title promises exactly that. Even then, not on spawn.
-- New players must not land in an arena full of veterans. Use bots for the first match, new-player servers or matchmaking.
-- Never auto-skip saving tutorial progress. Returning players must not see the tutorial again.
-- Every sound cue needs a visual cue too. Mobile and console get first-class input and UI.
-- Don't explain rebirth, skill trees or anything else 30+ minutes away during onboarding.
-- Never present the talk's single-game numbers (15%→7%, 96/93/68 retention, 21%→15%) as universal benchmarks. They are reference points.
-- Never invent Roblox stats, API names or dates. If unsure, say so and point to the docs page.
-
-## Numbers cheat sheet
-
-| Item | Target / rule | Source quality |
+| Phase | Output | Writes code? |
 |---|---|---|
-| Bounce windows | ≤60 s and 61–180 s | Official |
-| Spawn to core verb | ≤10 s | Talk (designer rule) |
-| First reward | before 30 s, 1–2 actions | Talk |
-| Goal visible | 30–60 s | Talk |
-| Emotional hook | within 90 s, first 90 s friction-free | Talk |
-| First upgrade affordable | ≤5 min | Talk |
-| Contextual tips start | ~5–10 min, on triggers | Talk + Roblox onboarding docs |
-| Pop-ups on join | 0 ideal, 1 max | Talk |
-| One overloaded daily-reward pop-up | ≈ −7% players (one funnel estimate) | Anecdote |
-| Progress bar after tutorial | start at 25–30% (endowed progress effect) | Talk + research |
-| Cutscene | ≤ ~15 s, skippable, ends in an action | Talk (disputed) |
-| Draw calls / triangles in busy scenes | < 1,000 / < 1,000,000 on baseline device | Official perf docs |
-| Test device | Samsung Galaxy A04/A05-class Android, sound off, fresh account | Talk |
-| Experiments duration | 14–60 days | Official |
-| Speaker's first-session retention | 96% @30 s, 93% @1 min, 68% @5 min | One game |
-| Weak first-session retention seen | 20–30% left at 5 min | Anecdote |
+| 1. Analyze | Game Profile | No |
+| 2. Critique | Brutal critique with evidence and score | No |
+| 3. Change plan | Numbered list of every change | No |
+| 4. **STOP** | Ask for approval | No |
+| 5. Implement | `--!strict` code for approved items only | Yes |
+| 6. Verify & hand off | What changed, what the user must do in Studio / Creator Hub, which metric to check | No |
 
-## How to respond to the developer
+**The approval gate is absolute.** Before the user explicitly approves in Phase 4, don't create, edit, move or delete any file in their project. That includes "small" fixes, formatting, and config or instance changes. Reading files and running read-only searches is fine.
 
-- Be direct. Lead with the single biggest problem and its fix. Don't open with praise.
-- Every recommendation names:
-  - what to change,
-  - why (one line, with the principle),
-  - how to verify it (the funnel step or metric, and when to check).
-- When numbers are missing, give the diagnosis tree and say which number would decide it. Don't guess a cause and present it as fact.
-- When devs disagree on a topic (cutscenes, repeating the same tutorial action twice, darkening the screen), give the default from the reference file and the condition for deviating. Offer an A/B test.
-- When the user asks for "a tutorial", give a step table (time | player action | teaching method without text | reward | funnel step), not prose.
-- Keep code server-authoritative, strict-typed and production-safe. Mention what the user must create in Studio or Creator Hub themselves: config keys, experiments, funnel naming, phone tests. You can't playtest in Studio. Say so, and give them the exact test to run.
+- **"Do it", "go", "approve all" or "yes"** approves every item in the plan.
+- **"Do 1, 3, 5"** approves only those items.
+- **"Change 2 to …"** means revise the plan, show it again, and ask again.
+- **If the user asks you to skip straight to the fix,** still show the plan and stop. Keep it short in that case, but still stop.
+
+Approval covers the plan as written. If you discover during Phase 5 that an approved item needs something not in the plan (another file, a data-schema change, a new remote), stop and ask before doing it.
+
+---
+
+## Phase 1: Analyze (read-only)
+
+Follow `references/14-analysis-and-critique.md` Part A exactly. In short:
+
+1. **Find the code.**
+   - Look for a Rojo or Argon project (`default.project.json`, `*.project.json`), a `src/` tree, Wally (`wally.toml`), Luau files, `.rbxlx` (XML, readable) or `.rbxl` (binary, NOT readable).
+   - If there are only `.rbxl` files or no Luau at all, stop. Tell the user Claude can't see a Studio-only place. Ask them either to sync it out with Rojo (`rojo syncback` or a plugin that exports scripts) or to save it as `.rbxlx` (File → Save As, XML). Then wait.
+2. **Map the architecture:**
+   - Where server, client and shared code live.
+   - The bootstrapping pattern.
+   - How remotes are created and registered.
+   - The save system: ProfileStore, ProfileService, DataStore2, a custom DataStoreService wrapper, leaderstats-only, or attributes.
+   - The UI framework: plain instances, Roact/React-lua, Fusion, Vide.
+   - Lint and type setup (selene, `.luaurc`, `--!strict` usage).
+3. **Extract the game itself:**
+   - The likely title promise.
+   - The core verb (the action the player repeats).
+   - Currencies and stats.
+   - Items, tools, pets and units.
+   - The progression ladder: upgrades, zones, rebirth, levels.
+   - Spawn setup.
+   - The existing tutorial or onboarding, if any.
+   - First reward.
+   - Shops.
+   - Every prompt or pop-up that fires on join or early.
+   - Rounds or PvP structure.
+   - Platforms handled (touch, gamepad).
+   - Existing analytics (`AnalyticsService` calls).
+   - Existing configs/experiments (`ConfigService`).
+4. **Run the static checks** in `references/12-audit-checklist.md` (last section) and `references/11-luau-implementation.md` section 12. Record every hit with `path:line`.
+5. **Ask the user once** for what code can't tell you. Use one compact list and skip anything already answered in the conversation:
+   - Game title, and what the thumbnail/icon shows.
+   - First-play bounce rate (both windows: ≤60 s and 61–180 s), PTR, D1, and the date range. Say whether the range straddles 12 Oct 2026.
+   - The new-user first-session retention curve (30 s / 1 min / 5 min) and any funnel data.
+   - The platform split.
+   - Anything the player sees that isn't in code (Studio-placed UI, cutscene camera parts).
+
+   Don't wait for answers. Continue to Phase 2 with what you have and mark the unknowns.
+6. **Write the Game Profile** using the template in `14-analysis-and-critique.md`. Every claim is tagged `[code path:line]`, `[user]` or `[inferred]`. Never present an inference as a fact.
+
+## Phase 2: Critique (no sugar-coating)
+
+Follow `14-analysis-and-critique.md` Part B. Rules:
+
+- **No praise, no softening, no "great start".** Lead with the worst problem.
+- **Every finding includes:**
+  - severity: **Blocker / Major / Minor**, as defined in `12-audit-checklist.md`;
+  - evidence: `path:line`, the user's numbers, or "needs playtest";
+  - what it costs: which bounce window, D1, or measurement blind spot;
+  - the principle it breaks, citing the reference file.
+- **Check the game against every group in `12-audit-checklist.md`:** promise, performance/join, spawn & first 10 s, reward & wow, teaching without text, mechanic pacing, why & goals, cutscene, arrows/camera/highlights, UI & pop-ups, mobile, console, audio-off, PvP/new players, analytics, iteration.
+- **Walk the first 60 seconds as "Jimmy"**: 7 years old, on an iPad, sound off, dinner is ready, won't read. Do it from the code and the user's description. List each "now what?" moment with an estimated timestamp.
+- **Give a score out of 100** using the rubric in `12`. List the **top 3 reasons new players leave this game**, ranked.
+- **Separate facts from guesses.** If bounce numbers are missing, say which number would confirm each guess.
+- **Don't invent problems to look thorough.** If a group passes, write one line saying so and move on.
+- **Call out the user's own wrong assumptions** when they state them, e.g. "a cutscene will fix bounce", "high bounce is fine", "ads traffic helps ranking".
+
+## Phase 3: Change plan
+
+Follow `14-analysis-and-critique.md` Part C. Produce a numbered list ordered by expected impact: Blockers first, performance and promise before tutorial polish. Each item contains:
+
+```
+N. <short title>  [Blocker|Major|Minor]
+   Fixes: <critique finding(s)>
+   Change: <what exactly changes, in this game's terms — its currency, items, verb, zones>
+   Files: <create/modify/delete: exact paths following the project's existing layout>
+   Studio/Creator Hub work for the user: <instances to place, config keys, experiments, asset ids> or "none"
+   Data impact: <new saved keys / migrations> or "none"
+   Verify with: <funnel step or metric + when to check>
+   Risk: <what could break>
+```
+
+Plan rules:
+- **Minimum change that fixes the finding.** Don't rewrite systems that aren't part of the first-minute problem. Don't restyle code, rename things, or migrate frameworks.
+- **Reuse what the game has:** its save system, remote registration, UI framework, module layout and naming conventions. Never add a second save system or a second remotes pattern.
+- **Instrumentation comes first.** If the game has no onboarding funnel, item 1 or 2 is adding one (`OnboardingFunnel` from `11`). Every other change needs it to be measurable.
+- **One hypothesis per item.** Recommend which single item to ship and measure first. Explain that shipping everything at once makes the funnel unreadable, then let the user choose.
+- Flag items that need an A/B test (a cutscene, a big tutorial rewrite) and those that are plain bug fixes (no test needed).
+- End with the total number of files touched, and the exact approval prompt:
+  > Reply "go" to apply all, list numbers to apply some (e.g. "1, 3, 4"), or tell me what to change.
+
+## Phase 4: STOP
+
+Send Phases 1–3 as one message and end your turn. Don't write code. Don't "prepare" files.
+
+## Phase 5: Implement (approved items only)
+
+Read `references/11-luau-implementation.md` first. It's the game-agnostic toolkit. Mandatory rules:
+
+- **`--!strict` at the top of every Luau file you create.** For files you modify:
+  - If the file is already `--!strict`, keep it strict and type-clean.
+  - If it isn't, add `--!strict` and fix the type errors in the parts you touch.
+  - If making the whole file strict would require rewriting unrelated code, say so in the hand-off, and put the new logic in a new strict module that the old file calls.
+- **Use `task.*`, never `wait`/`spawn`/`delay`.** No deprecated APIs. No invented APIs: if you aren't sure an API exists, don't use it, and say so.
+- **The server is authoritative** for progress, rewards, currency, funnel logging and experiment assignment. The client presents. Validate every remote argument (type, range, rate). Follow `roblox-dev:roblox-security` if it's installed.
+- **Tune everything to this game** through the `OnboardingConfig` module from `11`:
+  - real step names from its core loop;
+  - its currency and stat names;
+  - its item ids;
+  - its zone names;
+  - trigger thresholds derived from its actual prices and earn rates.
+
+  Show the math for thresholds, e.g. "first upgrade costs X, base earn is Y/s → affordable at ~Z s".
+- **No placeholder text in shipped code.** Asset ids the user must supply are collected in one clearly marked table in the config, and listed in the hand-off.
+- **Write in-game text only per `05-teaching-without-text.md`:** labels of 6 words or fewer, centred near the action, no paragraphs. Never generate paragraph tutorials.
+- **Match the project's style:** indentation, naming, module return shape, require paths, UI framework.
+- **Save data:** add tutorial keys through the existing save system with defaults, so old profiles load without errors. Never reset or wipe existing player data.
+- If an approved item turns out to be wrong once you're in the code (the problem doesn't exist, or the fix would break something), stop that item and report it. Don't force it.
+
+## Phase 6: Verify & hand off
+
+- Re-read every changed file for type errors, nil paths, leaked connections, and unvalidated remotes. Run `selene`, `stylua --check` and `luau-lsp analyze` if they're available in the repo's toolchain, and report the results honestly.
+- Hand-off message contents:
+  - the files changed;
+  - what the user must do in Studio or Creator Hub (place tagged parts, set asset ids, create config keys or experiments);
+  - the exact playtest to run (fresh account, phone, sound off, console if supported);
+  - which funnel step or metric to check, and when (next day for funnels; 14+ days for experiments).
+- State plainly what wasn't tested. Claude can't run Studio or playtest.
+
+---
+
+## Reference files: load only what the current phase needs
+
+| File | Use in |
+|---|---|
+| `references/14-analysis-and-critique.md` | Phases 1–3: discovery procedure, Game Profile template, critique format, change-plan rules. **Always read.** |
+| `references/12-audit-checklist.md` | Phase 2: full checklist, severity, scoring rubric, static code checks |
+| `references/11-luau-implementation.md` | Phases 3 and 5: game-agnostic modules and adapters |
+| `references/13-genre-playbooks.md` | Phases 2–3: genre-specific first minute |
+| `references/01-metrics-and-algorithm.md` | Interpreting bounce / PTR / D1 numbers |
+| `references/02-diagnosis-why-players-leave.md` | Finding the cause from the drop window; performance triage |
+| `references/03-first-minute-timeline.md` | Designing the second-by-second first minute |
+| `references/04-rewards-and-wow.md` | First reward, wow moment, early economy pacing |
+| `references/05-teaching-without-text.md` | **Before writing any in-game instructional text** |
+| `references/06-one-mechanic-at-a-time.md` | Cutting tutorial steps, contextual tips |
+| `references/07-why-and-goals.md` | Motivation, visible goals, mystery |
+| `references/08-cutscenes.md` | Cutscene decisions and A/B tests |
+| `references/09-arrows-ui-popups-devices.md` | Arrows/beams, camera, UI reveal, pop-ups, mobile, console, first PvP |
+| `references/10-measurement-and-jimmy-test.md` | Funnels, playtest protocol, iteration |
+| `references/source-transcript.md` | Original talk wording, if needed |
+
+## Facts that must be right
+
+These were verified against Roblox docs and DevForum announcements as of December 2026. Correct the user if they repeat outdated advice.
+
+1. **QPTR is gone.** In June 2026 Roblox removed qualified play-through rate and replaced it with:
+   - **play-through rate (PTR):** of the users shown the game in Home "Recommended for You", the share who played. It's driven by the thumbnail, title and icon.
+   - **first-play bounce rate:** the share who left after a short first session, reported as **≤60 s** and **61–180 s**.
+2. **Bounce is a negative signal.** Lower is better.
+3. **Most important Home signals:** PTR, first-play bounce, play days per user (D1, D2–7, D8–28), and playtime per user (capped at 60 min/day). Intentional co-play days and qualified play sessions are "important". No exact weights are published.
+4. **Only organic Home RFY users count, first session only for bounce.** Ads, sponsors, friends, search and social traffic don't feed ranking. Signals are per-user averages. "Similar experiences" benchmarks don't affect ranking.
+5. **The retention window is 28 days** (it was 7). Fix in this order: PTR/bounce → D1 → D2–7 → D8–28.
+6. **Where to find them:** Creator Hub → Analytics → Acquisition → Home Recommendations.
+7. **12 Oct 2026 measurement change:** impressions, clicks and plays are now recorded more reliably, so PTR reads slightly lower. Don't compare percentages across that date without saying so.
+8. **The audience is mostly on mobile:** about 80% mobile, about 17% PC, about 3% console (Roblox 2024 annual report). Roughly a third or more are under 13. Design for a distracted child on a cheap phone, sound possibly off, who may not read your language.
+
+## Core principles (detail in the reference files)
+
+1. **Find when players leave before fixing anything.**
+   - ≤60 s drop: performance, loading, or a broken title promise.
+   - 1–3 min drop: onboarding.
+   - Good first session but bad D1: the core loop and the "why".
+   - Check join performance on a cheap Android before touching the tutorial. (`02`)
+2. **Deliver the title's promise within 10 seconds.** By then the player must be doing the exact action the thumbnail and title promise. (`02`, `03`)
+3. **Every second of the first minute has a job:**
+   - 0–5 s: spawn in the world facing the goal.
+   - 5–10 s: the core verb.
+   - 10–30 s: the first reward.
+   - 30–45 s: a next goal that looks close.
+   - 45–60 s: a gift.
+   - 2–5 min: the first upgrade is affordable.
+   - Then contextual tips. (`03`)
+4. **Make the first time louder:** the first action is boosted, an early win comes before difficulty, and the first reward takes 1–2 actions. (`04`)
+5. **Don't write it, build it.** World geometry, light, camera and familiar mechanics teach. Text is a last resort: 6 words or fewer, centred. (`05`)
+6. **One mechanic, one button, one goal.** Teach the core loop, then set the player free. Everything else is taught on triggers. (`06`)
+7. **Teach why, not just how.** The goal is visible in 30–60 s, the player is emotionally invested by 90 s, and some mystery is kept for later. (`07`)
+8. **A cutscene is a run-up to an action.** It's short, skippable, and A/B tested. (`08`)
+9. **Guide with the world.**
+   - Beams lead only to reachable goals.
+   - At most one pop-up on join, zero during the tutorial.
+   - Mobile and console are first-class.
+   - Every sound cue has a visual.
+   - Automatic re-equip after death. (`09`)
+10. **Measure tiny steps; one change at a time.** Fix one metric at a time. (`10`)
+
+## Hard rules: call these out as bugs whenever you see them
+
+- An unskippable intro, or a loading screen that stays up after the needed assets are ready.
+- A purchase, starter-pack or group prompt in the first 30 s or during the tutorial. More than one pop-up on join.
+- Paragraph tutorial text. Hint text tucked in a screen corner.
+- A tutorial step the player can't complete: not enough money, forced standing still, a target that's occupied or unreachable.
+- A first reward that needs more than 1–2 actions. A first upgrade not affordable within 5 minutes.
+- A jump-scare, loud sudden sound or death on spawn. New players thrown into a veterans' arena.
+- A tutorial shown again to returning players. Tutorial UI that resets on death.
+- Sound-only feedback. A camera or cursor locked at join. Touch or gamepad as an afterthought.
+- Explaining rebirth, skill trees, or anything else 30+ minutes away during onboarding.
+- Presenting the talk's single-game numbers as benchmarks: 15%→7% bounce; 96/93/68% retention at 30 s/1 min/5 min; 21%→15% with a cutscene.
+- Invented Roblox stats, dates or APIs.
+
+## Tone
+
+- Direct and short. The worst problem goes first.
+- No praise padding, no hedging on things the evidence supports, and a clear "I don't know, here's what would tell us" where it doesn't.
+- The user can't see Claude's reasoning, so every claim carries its evidence.
