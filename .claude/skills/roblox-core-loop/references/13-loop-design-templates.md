@@ -112,7 +112,7 @@ One row per stage of one cycle. Write one table for day 1 and another for day 30
 **Checks**
 
 - The Action row's time per cycle plus the Reward and Spend rows should add up to the total cycle time. Write the total at the bottom.
-- The cycle time must fit the session the developer targets. Check 1.8 in the audit checklist sets the default target for the first tier at 60 to 90 seconds per cycle, for mobile-first games.
+- The cycle time must fit the session the developer targets. Check 1.8 in the audit checklist sets a default of 60 to 90 seconds or less per cycle for the earliest tier in mobile-first games.
 - The Metric column must name something measurable. If the metric cannot be read from the event data, say so and link it to a logging step (see group 11 in the audit checklist).
 
 ---
@@ -180,7 +180,7 @@ If the cost of each purchase grows by a fixed factor, the progression uses expon
 Worked check, base 4, rate 1.07, owned n = 10 (verified by hand):
 
 - Next item cost: 4 × 1.07^10 = 4 × 1.96715 = 7.87 (rounded).
-- Buying 5 items from 10 owned: 7.87 + 8.42 + 9.01 + 9.64 + 10.31 = 45.25, which matches the closed form 7.87 × (1.07^5 − 1) ÷ 0.07 = 7.87 × 5.7507 = 45.25.
+- Buying 5 items from 10 owned: 7.87 + 8.42 + 9.01 + 9.64 + 10.31 = 45.25 (rounded), which agrees with the closed form 7.8686 × (1.07^5 − 1) ÷ 0.07 ≈ 45.25.
 - Affordable with 100 money: 9 items. The 9-item cost is 94.24 and the 10-item cost is about 108.7, so 9 is the maximum.
 
 Use this math to answer "how long until the next purchase" in idle games: the player's income is linear in owned items, but cost grows exponentially, so the time between purchases grows. Check that growth against the tier time ratio rule above. Prestige or reset systems reset n to zero, which restarts the cheap part of the curve. Check whether the reset grants a reason and a retained value (check 4.13).
@@ -361,7 +361,6 @@ Reading: the curve is sound on paper. The first upgrade lands at 15 minutes, ins
 |---|---|---|---|---|---|
 | Ore sales (tier 2 rate) | Source | 20 gold per 30 s cycle | 120 cycles/h | 2,400 | Source, Gameplay |
 | Daily gift | Source | 500 | 1 per day | 21 (500 ÷ 24) | Source, TimedReward |
-| Tier 2 to 3 saving (not a sink) | n/a | n/a | n/a | n/a | n/a |
 | Tool enhancement | Sink | 50 | 10 per hour | 500 | Sink, Shop |
 | Cave-in repair | Sink | 30 | 4 per hour | 120 | Sink, Gameplay |
 | **Net per hour** | | | | **2,421 sources − 620 sinks = +1,801** | |
@@ -458,16 +457,16 @@ Match total: about 6.5 minutes including queue and results. The day-1 target fro
 
 Rank points are a separate track from medals. Medals buy weapons. Rank points climb the ladder.
 
-| Rank | Points to reach | Average points per match (50% win rate: 0.5 × 30 + 0.5 × 10) | Matches to reach | Hours at 8 matches per hour | Unlocks |
-|---|---|---|---|---|---|
-| Bronze | 0 | 20 | none | none | Starting loadout |
-| Silver | 300 | 20 | 300 ÷ 20 = 15 | 15 ÷ 8 ≈ 1.9 | Second weapon slot |
-| Gold | 600 more (900 total) | 20 | 600 ÷ 20 = 30 | 30 ÷ 8 ≈ 3.75 | Map set 2 |
-| Platinum | 1,200 more (2,100 total) | 20 | 1,200 ÷ 20 = 60 | 60 ÷ 8 = 7.5 | Ranked modifiers |
+| Rank | Points to reach from previous rank | Average points per match (50% win rate: 0.5 × 30 + 0.5 × 10) | Matches to reach from previous rank | Hours to reach from previous rank at 8 matches per hour | Cumulative points | Unlocks |
+|---|---|---|---|---|---|---|
+| Bronze | start | 20 | none | none | 0 | Starting loadout |
+| Silver | 300 | 20 | 300 ÷ 20 = 15 | 15 ÷ 8 ≈ 1.9 | 300 | Second weapon slot |
+| Gold | 600 | 20 | 600 ÷ 20 = 30 | 30 ÷ 8 ≈ 3.75 | 900 | Map set 2 |
+| Platinum | 1,200 | 20 | 1,200 ÷ 20 = 60 | 60 ÷ 8 = 7.5 | 2,100 | Ranked modifiers |
 
 **Computed checks**
 
-- Matches-to-reach ratios: 15 → 30 is 2×, 30 → 60 is 2×. Under 3 (check 4.5).
+- Matches-to-reach ratios between successive ranks: 15 → 30 is 2×, 30 → 60 is 2×. Under 3 (check 4.5).
 - Points per match at 50% win rate is 20. A player who wins 60% earns 0.6 × 30 + 0.4 × 10 = 22 points per match, so the ladder assumes a 50% average. Measure the real win rate; the average is the value to check.
 - Time to afford the next rank is in matches, which the developer can read from the event log. The table converts to hours only as a convenience.
 
@@ -585,17 +584,17 @@ A shift is about 5 minutes, so the loop is longer than the 60-to-90-second targe
 
 Reputation is the progression track. Coins are the spending track. Keep them separate (check 4.9).
 
-| Tier | Reputation needed | Shifts needed at 2 rep each | Time at 12 shifts per hour | Unlocks |
-|---|---|---|---|---|
-| Resident | 0 | none | none | Starter home, starter job set |
-| District 2 | 20 | 10 | 10 ÷ 12 ≈ 0.8 h | Harbour district |
-| District 3 | 60 | 30 more (40 total) | 30 ÷ 12 = 2.5 h | Hill district, custom outfits |
-| District 4 | 140 | 40 more (80 total) | 40 ÷ 12 ≈ 3.3 h | Festival events |
+| Tier | Reputation needed (total) | Shifts needed (total, at 2 rep each) | Shifts to reach from previous tier | Cumulative hours at 12 shifts per hour | Unlocks |
+|---|---|---|---|---|---|
+| Resident | 0 | 0 | none | 0 | Starter home, starter job set |
+| District 2 | 20 | 10 | 10 | 10 ÷ 12 ≈ 0.8 | Harbour district |
+| District 3 | 60 | 30 | 20 | 30 ÷ 12 = 2.5 | Hill district, custom outfits |
+| District 4 | 140 | 70 | 40 | 70 ÷ 12 ≈ 5.8 | Festival events |
 
 **Computed checks**
 
-- Shift-count ratios: 10 → 30 is 3×, 30 → 40 is 1.3×. The jump at District 3 is at the warning level (check 4.5 asks for ratios under 3). Confirm it is intentional, or lower the step.
-- Reputation per shift is fixed at 2 in this example, so the table is linear. A linear track is simple and easy to read, but it offers no late-game acceleration. Mention that in the critique as a design trade-off, not as a defect.
+- Step ratios between successive tiers (shifts to reach from previous tier): 10 → 20 is 2×, 20 → 40 is 2×. Under 3 (check 4.5), so the pacing passes.
+- Reputation per shift is fixed at 2 in this example, so the track is linear in shifts. A linear track is simple and easy to read, but it offers no late-game acceleration. Mention that in the critique as a design trade-off, not as a defect.
 - The coin track is separate. Coins are not required to unlock districts (check 4.9 passes).
 
 ### C5. Economy Ledger (illustrative, coins, early stage)
