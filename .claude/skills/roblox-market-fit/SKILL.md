@@ -1,6 +1,6 @@
 ---
 name: roblox-market-fit
-description: Analyze a Roblox game's fantasy, positioning and packaging (title, thumbnails, icon, description, genre) against its market. Decide whether it sits in a blue, red or purple ocean (supply vs demand vs execution). Critique it with no sugar-coating, then propose a numbered plan: a meaningful twist/mutation, new metadata, thumbnail and icon briefs, and a relaunch. Only after explicit user approval, produce the deliverables and any --!strict Luau the twist needs, tuned to that game. Use when the user asks why nobody finds or clicks their game, why impressions or PTR (play-through rate) are low, whether an idea or trend is worth building, how to stand out from clones, what to name the game, how to make a thumbnail, whether to copy a hit or use a template, or how to pivot or relaunch a game.
+description: Analyze a Roblox game's fantasy, positioning and packaging (title, thumbnails, icon, description, genre) against its market. Decide whether it sits in a blue, red or purple ocean (supply vs demand vs execution). Critique it with no sugar-coating, then propose a numbered plan: a meaningful twist/mutation, new metadata, thumbnail and icon briefs, and a relaunch. Only after explicit user approval, produce the deliverables and any --!strict Luau the twist needs, tuned to that game. Use when the user asks why nobody finds or clicks their game, why impressions or PTR (play-through rate) are low, whether an idea or trend is worth building, how to stand out from clones, what to name the game, how to make a thumbnail, whether to copy a hit or use a template, how to pivot or relaunch a game, whether a game idea is worth building (demand signals from Steam, web games or videos), whether the game's mechanics are readable and familiar to Roblox players, how to remove mobile UX friction (for example buy max), or how to remix proven games into something fresh.
 ---
 
 # Roblox Market Fit: analyze → critique → plan → (approval) → deliver
@@ -9,6 +9,7 @@ This skill answers one question: **why would a player pick this game over the ne
 
 The knowledge comes from:
 - a Roblox developer talk on "the number one reason nobody finds your game" (supply and demand; blue, red and purple oceans; mutate to survive);
+- a Roblox producer's investing checklist (off-platform demand signals, a market gap or novelty, readable proven mechanics, mobile friction, remixing proven layouts);
 - Roblox's discovery, uniqueness, metadata, thumbnail-personalization, description, search and Rules of Conduct guidance;
 - Roblox audience data;
 - established strategy theory: Blue Ocean Strategy (strategy canvas, ERRC grid), first-mover and fast-follower research, jobs-to-be-done, and trend lifecycles.
@@ -75,8 +76,13 @@ Follow `references/14-analysis-and-critique.md` Part A.
    - **blue:** low supply, and demand is unproven;
    - **red:** high supply, demand split across clones;
    - **purple:** clear demand, weak execution. This is the speaker's term.
-5. **Run the static checks** in `12-audit-checklist.md`: template signatures, promise-vs-first-10-seconds, metadata compliance. Record hits as `path:line`.
-6. **Output the Game Profile and Market Snapshot** using the templates in `14` and `13-worksheets-and-templates.md`.
+5. **Pre-build and readability checks** (when the user is choosing an idea, or the game is pre-launch or struggling):
+   - **Off-platform demand** (`15`): Steam, web-game portals, YouTube/TikTok. Build the fantasy × genre grid and find the empty cell.
+   - **Mechanic Inventory** (`16`): every player-facing system, its known Roblox convention, and any deviation, with `path:line`.
+   - **Friction Log** (`17`): taps, seconds and walking for each frequent action. Flag one-at-a-time buying, tiny touch targets, keyboard-only actions and hover-only info.
+   - **Remix identity** (`18`): base loop, borrowed systems, the one fresh element, and the "this is just X" test.
+6. **Run the static checks** in `12-audit-checklist.md`: template signatures, promise-vs-first-10-seconds, metadata compliance. Record hits as `path:line`.
+7. **Output the Game Profile and Market Snapshot** using the templates in `14` and `13-worksheets-and-templates.md`.
 
 ## Phase 2: Critique (no sugar-coating)
 
@@ -87,6 +93,8 @@ Follow `14` Part B and the checklist in `12`.
 - **Name the ocean and phase,** with the evidence and how confident you are. If evidence is missing, say what's missing and give a provisional call.
 - **The one-glance test.** Put the thumbnail and title next to the top competitors. Could a player on a phone tell them apart in one second? Is the twist visible?
 - **The promise test.** Title → thumbnail → description hook → first 10 seconds → core loop must promise the same thing. A mismatch causes high bounce after a click, and misleading metadata breaks Roblox's rules.
+- **The readability test** (`16`). Will a Roblox player know how to use each system without being taught, because a popular game uses the same pattern? Every unintentional deviation is a finding. The twist is the only place to be unfamiliar on purpose.
+- **The friction test** (`17`). Count the frictions in the frequent actions. Ten small ones make the game a chore. Has the game been played on a real phone?
 - **Diagnose from metrics when you have them** (`08`):
   - low impressions → eligibility/uniqueness/retention signals;
   - low PTR → packaging or a saturated market;
@@ -119,8 +127,9 @@ Follow `14` Part C. Numbered, ordered by impact:
 6. Description hook (≤160 characters) and body.
 7. Thumbnail set (up to 5 briefs) and icon brief.
 8. First-10-seconds alignment.
-9. Relaunch sequence.
-10. Measurement plan.
+9. Readability standardization (`16`) and the friction fixes ranked by frequency × cost (`17`).
+10. Relaunch sequence.
+11. Measurement plan.
 
 Each item:
 
@@ -168,6 +177,7 @@ Read `references/11-deliverables-and-code.md` first.
   - **Reuse** the game's save system, remotes, UI framework and naming. Theme values go in one config module.
   - **Instrument** with `AnalyticsService` (`LogOnboardingFunnelStepEvent`, `LogCustomEvent`) where the twist must be measured.
   - **For larger loop or onboarding changes,** follow `roblox-core-loop` or `roblox-first-minute` rules as well.
+- **Bulk buy and friction fixes** use the server-authoritative `BulkBuy` pattern in `11` §2.6. The client sends an upgrade id and a mode, never a cost.
 - **Never write** misleading copy, fake player counts, fake "update" claims, other games' names, or trademarked IP into metadata.
 
 ## Phase 6: Verify & hand off
@@ -189,7 +199,7 @@ Read `references/11-deliverables-and-code.md` first.
 |---|---|
 | `references/14-analysis-and-critique.md` | **Always.** Discovery, Game Profile + Market Snapshot, critique format, change plan |
 | `references/12-audit-checklist.md` | Phase 2: checklist, severity, scoring |
-| `references/11-deliverables-and-code.md` | Phases 3 and 5: deliverable formats, copy rules, optional `--!strict` modules (theme config, twist flags, acquisition analytics) |
+| `references/11-deliverables-and-code.md` | Phases 3 and 5: deliverable formats, copy rules, optional `--!strict` modules (theme config, twist flags, acquisition analytics, twist spawn, bulk buy) |
 | `references/13-worksheets-and-templates.md` | Market snapshot, scorecard, strategy canvas, ERRC, positioning, twist/title/thumbnail/icon briefs, relaunch, measurement |
 | `references/01-supply-demand-and-market-phases.md` | Supply/demand, market phases, first mover vs follower, trend lifecycle |
 | `references/02-blue-red-purple-oceans.md` | Blue Ocean Strategy on Roblox, strategy canvas, ERRC, the purple ocean |
@@ -200,7 +210,12 @@ Read `references/11-deliverables-and-code.md` first.
 | `references/07-templates-clones-and-trends.md` | Templates, clones, trend chasing, IP limits |
 | `references/08-measuring-market-fit.md` | Impressions, PTR, bounce, diagnostics, before/after protocol |
 | `references/09-pivot-reposition-relaunch.md` | Repositioning ladder, relaunch sequencing, when to start over |
-| `references/source-transcript.md` | Original talk wording |
+| `references/15-off-platform-demand-signals.md` | Steam, web portals, video demand; transferability; fantasy × genre grid; port/IP line |
+| `references/16-readable-proven-mechanics.md` | Mechanic Inventory, Roblox conventions, borrowing function not expression, readable level layouts |
+| `references/17-mobile-friction-audit.md` | Friction Log, code-detectable friction, device testing, the "little cousin" test, bulk-buy rules |
+| `references/18-remix-and-differentiation.md` | Proven loop + one fresh element, remix operators, identity test, pre-build checklist, cheap validation |
+| `references/source-transcript.md` | Original talk wording (market / oceans) |
+| `references/source-transcript-2.md` | Original talk wording (investor checklist), with accuracy notes |
 
 Related skills: `roblox-first-minute` (bounce, first session) and `roblox-core-loop` (D1/D7, loop, economy). Market fit gets the click. They keep the player. A perfect thumbnail on a game that loses players in the first minute burns its impressions faster.
 
@@ -250,7 +265,11 @@ Related skills: `roblox-first-minute` (bounce, first session) and `roblox-core-l
 7. **Audiences are oceans too.** Underserved groups (older players, hobbyists, professions, regions) are often bluer than genres. (`06`)
 8. **Templates and straight clones are a losing bet now.** Roblox deprioritizes them, and the market drowns them. (`07`)
 9. **Measure packaging changes one at a time,** long enough to read. (`08`)
-10. **Climb the repositioning ladder** before starting over: metadata → alignment → reskin → loop twist → new game. (`09`)
+10. **Familiar systems, one fresh element.** Borrow how proven Roblox mechanics *work* so players already know them, never how they look. Spend novelty where it shows. (`16`, `18`)
+11. **Off-platform demand is an early signal,** not proof. Test whether it transfers: mobile, short sessions, Roblox's age mix. Porting someone else's game without rights is infringement. (`15`)
+12. **Friction compounds.** Fix the most frequent frictions first, and test on a real phone with a player you don't coach. (`17`)
+13. **No method gives certainty.** "I called it" stories show only the hits. Validate cheaply before building big. (`18`)
+14. **Climb the repositioning ladder** before starting over: metadata → alignment → reskin → loop twist → new game. (`09`)
 
 ## Hard rules: call these out whenever you see them
 
@@ -261,6 +280,9 @@ Related skills: `roblox-first-minute` (bounce, first session) and `roblox-core-l
 - A twist advertised in metadata that isn't in the first 10 seconds or the loop.
 - An unmodified template or kit shipped as a game.
 - Packaging changed weekly, or several things changed at once so nothing can be measured.
+- A port of another studio's game (its name, art, characters or levels) without rights.
+- An upgrade or purchase flow that forces repeated single taps for a frequent action. Keyboard-only or hover-only actions. Touch targets too small for a phone.
+- A common system (shop, upgrades, base lock, inventory) that works differently from the Roblox convention for no reason, with nothing teaching the difference.
 - Invented market data, CCU figures, Roblox stats, APIs, or claims about specific games. Speaker anecdotes must be labelled as anecdotes.
 - In code: client-authoritative rewards, unvalidated remotes, `wait`/`spawn`/`delay`, missing `--!strict`.
 

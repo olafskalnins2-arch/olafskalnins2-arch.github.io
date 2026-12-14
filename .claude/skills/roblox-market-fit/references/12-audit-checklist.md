@@ -142,6 +142,26 @@ Note on packaging-only mutation: the source video describes one game in a collap
 | [ ] | 10.5 | No planned disruption ruins the measurement window | No content update, restart or launch is planned during the measurement window, or the window is moved. | Minor | 08-measuring-market-fit.md, 09-pivot-reposition-relaunch.md |
 | [ ] | 10.6 | Decision rules are written before the change | The decision rules for keep, revert and extend are written and agreed before the change is made. | Major | 08-measuring-market-fit.md |
 
+### Section 11: Readability, friction and remix (supplementary score)
+
+This section scores separately out of 100 (each item counts equally; Blockers cap it at 40). Report it next to the main score as "Readability & friction: N/100". Its Blockers and Majors still go in the main findings list. It is supplementary so the main score's weights stay comparable across audits.
+
+| Done | ID | Check | Pass criterion | Severity | Fix reference |
+|---|---|---|---|---|---|
+| [ ] | 11.1 | Demand checked off-platform as well as on Roblox | For a new or pre-launch idea, Steam, web-game portals and video signals were checked, or the developer was asked for them. Transferability (mobile, short sessions, age mix) is assessed. | Major (pre-build), Minor (live game) | 15-off-platform-demand-signals.md |
+| [ ] | 11.2 | Fantasy × genre grid done | The genres the fantasy already exists in on Roblox are listed, and the chosen cell is either empty or the game out-executes the occupant. | Major | 15-off-platform-demand-signals.md, 02-blue-red-purple-oceans.md |
+| [ ] | 11.3 | No unlicensed port | The game does not reproduce another studio's game name, art, characters, levels or distinctive UI without rights. General mechanics and genres are fine. | Blocker | 15-off-platform-demand-signals.md, 07-templates-clones-and-trends.md |
+| [ ] | 11.4 | Mechanic Inventory complete | Every player-facing system is listed with path:line, its Roblox convention, and any deviation. | Major | 16-readable-proven-mechanics.md |
+| [ ] | 11.5 | Deviations are intentional and taught | Each system that works differently from the common Roblox convention is either the twist (and taught in the first session) or is standardized. | Major | 16-readable-proven-mechanics.md |
+| [ ] | 11.6 | Function borrowed, not expression | Borrowed systems copy the interaction pattern only, not another game's art, icons, layout or names. | Blocker if copied, otherwise pass | 16-readable-proven-mechanics.md, 05-metadata-title-thumbnail-icon.md |
+| [ ] | 11.7 | Level layout is readable | Travel from spawn or plot to the core action is short; landmarks and sightlines are clear; mobile camera works. | Major | 16-readable-proven-mechanics.md |
+| [ ] | 11.8 | Friction Log done for frequent actions | Taps, seconds and screens are counted for each frequent action and ranked by frequency × cost. | Major | 17-mobile-friction-audit.md |
+| [ ] | 11.9 | No repeated single-tap purchase for frequent upgrades | Frequent upgrade or purchase flows offer buy N / buy max (server-computed) next to buy 1. | Major | 17-mobile-friction-audit.md, 11-deliverables-and-code.md |
+| [ ] | 11.10 | Every action works by touch | No keyboard-only or hover-only actions; touch targets are phone-sized; UI avoids the thumbstick and jump zones and safe areas. | Major | 17-mobile-friction-audit.md |
+| [ ] | 11.11 | Tested on a real phone with an uncoached new player | The developer has watched at least one new player use a phone without help, and the hesitation points are recorded. | Major | 17-mobile-friction-audit.md |
+| [ ] | 11.12 | Remix identity passes | The game is not "just X": base loop, borrowed systems and one visible fresh element are named, and the fresh element shows in the packaging. | Major | 18-remix-and-differentiation.md, 04-mutation-and-meaningful-twists.md |
+| [ ] | 11.13 | Polish is not mistaken for differentiation | The plan does not rely on polish alone to win the click in a saturated genre. | Major | 18-remix-and-differentiation.md |
+
 ## 3. Scoring rubric (out of 100)
 
 ### 3.1 Section weights
@@ -298,5 +318,9 @@ Use these full filenames in every fix reference. The map shows what each referen
 | 11-deliverables-and-code.md | Deliverables after approval, and Luau code rules when a twist needs code |
 | 13-worksheets-and-templates.md | Worksheets for capturing demand, comparables and audit results |
 | 14-analysis-and-critique.md | How to write the critique, evidence standards, and limits of analysis |
+| 15-off-platform-demand-signals.md | Steam, web portals and video demand, transferability, fantasy × genre grid, port and IP line |
+| 16-readable-proven-mechanics.md | Mechanic Inventory, Roblox conventions, readable level layouts |
+| 17-mobile-friction-audit.md | Friction Log, code-detectable friction, device testing, bulk buy |
+| 18-remix-and-differentiation.md | Remix method, identity test, pre-build checklist, cheap validation |
 
 Skill references for specific fixes: roblox-first-minute skill (first minute, onboarding, join flow), roblox-core-loop skill (core loop, progression, retention).

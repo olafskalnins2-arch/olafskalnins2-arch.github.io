@@ -148,7 +148,8 @@ Thresholds are the team's call. Don't present any PTR or bounce benchmark as a R
 Use code when:
 - the twist changes the setting, verb, stakes or social structure;
 - the first 10 seconds must be changed to show the twist;
-- the team needs instrumentation to measure the relaunch.
+- the team needs instrumentation to measure the relaunch;
+- an approved friction fix (`17`) or mechanic standardization (`16`) needs it, e.g. bulk buy.
 
 Rules:
 - `--!strict` everywhere. `task.*` only.
@@ -438,7 +439,149 @@ TwistSpawn.start(isFirstSession)
 
 If the project uses a framework (Knit, a custom service loader, and so on), register these as services in that framework instead of adding a new bootstrap script.
 
-### 2.6 Static checks before hand-off
+### 2.6 `BulkBuy` — buy 1 / buy N / buy max (friction fix)
+
+This is the most common friction fix from `17-mobile-friction-audit.md`: an upgrade board that only buys one level per tap. The server computes everything. The client sends only *which* upgrade and *which mode*, never a cost or a final level. The math assumes a geometric cost, `cost(level) = base × rate^level`. If the game uses a different curve, replace `costOf` and keep the loop fallback. For curve design, see `roblox-core-loop` (`06-progression-engine.md` and its `11` Curve module). If that skill's `Curve` module is already in the project, call it instead of duplicating the math.
+
+```lua
+--!strict
+-- ServerScriptService/Market/BulkBuy.luau
+-- Server-authoritative bulk purchase of levelled upgrades.
+
+export type UpgradeDef = {
+	base: number,       -- cost of level 0 -> 1
+	rate: number,       -- growth per level (>= 1). 1 = flat price
+	maxLevel: number,   -- hard cap
+}
+
+export type Mode = "one" | "max" | number   -- number = buy exactly N (clamped)
+
+-- Adapter over the game's existing save system. Do NOT add a second datastore.
+export type Wallet = {
+	getBalance: (player: Player) -> number,
+	getLevel: (player: Player, upgradeId: string) -> number,
+	-- Must atomically check balance >= cost, subtract cost and set level. Returns success.
+	commit: (player: Player, upgradeId: string, newLevel: number, cost: number) -> boolean,
+}
+
+export type Result = { ok: boolean, bought: number, cost: number, reason: string? }
+
+local BulkBuy = {}
+
+local MAX_BULK = 10_000      -- safety cap per request
+local MIN_INTERVAL = 0.15    -- seconds between requests per player
+
+local lastRequest: { [Player]: number } = {}
+
+local function costOf(def: UpgradeDef, level: number): number
+	return def.base * def.rate ^ level
+end
+
+-- Total cost of buying `count` levels starting at `level`.
+function BulkBuy.bulkCost(def: UpgradeDef, level: number, count: number): number
+	if count <= 0 then
+		return 0
+	end
+	if def.rate == 1 then
+		return def.base * count
+	end
+	return costOf(def, level) * (def.rate ^ count - 1) / (def.rate - 1)
+end
+
+-- Largest count affordable with `balance`, starting at `level`, respecting maxLevel.
+function BulkBuy.maxAffordable(def: UpgradeDef, level: number, balance: number): number
+	local room = math.max(0, def.maxLevel - level)
+	if room == 0 or balance < costOf(def, level) then
+		return 0
+	end
+	local n: number
+	if def.rate == 1 then
+		n = math.floor(balance / def.base)
+	else
+		n = math.floor(math.log(balance * (def.rate - 1) / costOf(def, level) + 1) / math.log(def.rate))
+	end
+	n = math.clamp(n, 0, math.min(room, MAX_BULK))
+	-- Float guard: step down until the exact sum fits.
+	while n > 0 and BulkBuy.bulkCost(def, level, n) > balance do
+		n -= 1
+	end
+	return n
+end
+
+local function parseMode(raw: unknown): Mode?
+	if raw == "one" then
+		return "one"
+	elseif raw == "max" then
+		return "max"
+	end
+	if typeof(raw) == "number" and raw == raw and raw >= 1 and raw <= MAX_BULK then
+		return math.floor(raw)
+	end
+	return nil
+end
+
+-- Call from the existing remote handler. `defs` comes from the game's config module.
+function BulkBuy.request(
+	player: Player,
+	upgradeIdRaw: unknown,
+	modeRaw: unknown,
+	defs: { [string]: UpgradeDef },
+	wallet: Wallet
+): Result
+	local now = os.clock()
+	local last = lastRequest[player]
+	if last ~= nil and now - last < MIN_INTERVAL then
+		return { ok = false, bought = 0, cost = 0, reason = "rate" }
+	end
+	lastRequest[player] = now
+
+	if typeof(upgradeIdRaw) ~= "string" then
+		return { ok = false, bought = 0, cost = 0, reason = "bad_id" }
+	end
+	local def = defs[upgradeIdRaw]
+	local mode = parseMode(modeRaw)
+	if def == nil or mode == nil then
+		return { ok = false, bought = 0, cost = 0, reason = "bad_request" }
+	end
+
+	local level = wallet.getLevel(player, upgradeIdRaw)
+	local balance = wallet.getBalance(player)
+	local affordable = BulkBuy.maxAffordable(def, level, balance)
+
+	local want: number = affordable
+	if mode == "one" then
+		want = 1
+	elseif typeof(mode) == "number" then
+		want = mode
+	end
+	local count = math.min(want, affordable)
+	if count <= 0 then
+		return { ok = false, bought = 0, cost = 0, reason = "cannot_afford" }
+	end
+
+	local cost = BulkBuy.bulkCost(def, level, count)
+	if not wallet.commit(player, upgradeIdRaw, level + count, cost) then
+		return { ok = false, bought = 0, cost = 0, reason = "commit_failed" }
+	end
+	return { ok = true, bought = count, cost = cost }
+end
+
+function BulkBuy.cleanup(player: Player)
+	lastRequest[player] = nil
+end
+
+return BulkBuy
+```
+
+Wiring notes:
+- Hook `BulkBuy.request` into the game's **existing** upgrade remote. Return the `Result` to the client for feedback, e.g. "+37 levels, −12.4K". Call `BulkBuy.cleanup` on `PlayerRemoving`.
+- **"Buy exactly N" buys fewer if the player can't afford N.** It buys the affordable part and reports `bought`. If the design wants all-or-nothing, return `cannot_afford` when `affordable < want`.
+- **The client UI shows a preview** (`bulkCost`, `maxAffordable`) using the same `UpgradeDef` from a shared config. The server recomputes on purchase anyway.
+- **Log the sink** with `AnalyticsService:LogEconomyEvent` (`Enum.AnalyticsEconomyFlowType.Sink`) after `commit` succeeds. Use one event per bulk purchase, not one per level.
+- **Keep the single-buy button.** Bulk is an addition, not a replacement.
+- **Very large balances:** with huge numbers (idle games past ~1e15), plain doubles lose precision. If the game uses a big-number library, port `bulkCost` and `maxAffordable` to it.
+
+### 2.7 Static checks before hand-off
 
 Run these. Report every hit.
 

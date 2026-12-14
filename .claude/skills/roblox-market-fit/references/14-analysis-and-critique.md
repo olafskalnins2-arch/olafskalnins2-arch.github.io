@@ -137,6 +137,17 @@ Write: "For **[audience]** who want **[fantasy/job]**, **[game]** is the **[cate
 3. **Uniqueness test.** Is the game (title, thumbnail, description, place) close to existing games? Check template signatures. Is there an honest, differentiated value?
 4. **Demand test.** Is there evidence players want this fantasy now: leader CCU, search results, video interest, passionate fan base? Cole's checklist (speaker anecdote): clickable, relatable, or a passionate fan base.
 
+### B3b. Pre-build, readability and friction tests
+
+Run these when the user is choosing an idea, the game is pre-launch, or PTR is fine but players bounce or churn:
+
+5. **Signal test** (`15`). Is there off-platform demand (Steam, web portals, videos) that transfers to Roblox (mobile, short sessions, the age mix)? Which fantasy × genre cell is empty?
+6. **Readability test** (`16`). Output the Mechanic Inventory table. Every system that works differently from the Roblox convention without being the twist is a finding.
+7. **Friction test** (`17`). Output the Friction Log for the 5–10 most frequent actions. Rank by frequency × cost. One-at-a-time buying for a frequent upgrade is Major.
+8. **Identity test** (`18`). Name the base loop, the borrowed systems and the one fresh element. Would a player say "this is just X"?
+
+The speaker behind these tests claims to "know with certainty". Never repeat that claim. These tests raise the odds; they don't guarantee a hit.
+
 ### B4. Diagnose from metrics (if given)
 
 | Pattern | Likely cause | Go to |
