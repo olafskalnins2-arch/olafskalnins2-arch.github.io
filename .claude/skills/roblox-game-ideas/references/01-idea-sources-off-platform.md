@@ -220,7 +220,7 @@ The speaker calls this his super bonus [speaker anecdote]. These are the modes t
 **Traps.**
 - Board game names, boxes, cards and art are protected expression. The mechanics are not (roblox-market-fit 15, section 8, gives the general line).
 - Deduction and hidden-information games can be hard for a young player to read on a phone. The hidden information needs a clear interface.
-- A classic verb that is common on Roblox may need a twist before it is worth a candidate slot. Use 04 in this skill for twists; the mutation method is in roblox-market-fit 04.
+- A classic verb that is common on Roblox may need a twist before it is worth a candidate slot. The mutation method for a twist is in roblox-market-fit 04-mutation-and-meaningful-twists.md, and the trend rules are in 04-trends-challenges-and-minigames.md in this skill.
 
 ### 4.13 Real-world jobs, hobbies and everyday fantasies
 
@@ -249,7 +249,7 @@ Apply these to every source in section 4.
 - **Translate the mechanic, not the expression.** The verb, the round, the rule and the goal are free. The names, art, music, layout and text are not (05). The speaker's advice to "mix several proven mechanics" is design advice, not a rights position [speaker anecdote].
 - **Read every count in its window.** Record the window as shown. Use the snapshot method in 02, section 3.1, to get a recent rate from two dated captures.
 - **Ask which audience produced the number.** A browser portal's players, a video's viewers, a chart's downloaders and a commenter are different audiences. Record which one before you add the number to a log.
-- **Rework adult sources to the target label.** Per the research notes, Roblox has age-based account groups for younger players, and games rated Minimal or Mild are eligible for them. The notes also flag the April 2026 announcement as press-reported. Verify the current details in Roblox's Creator Hub before a design depends on them. The speaker's point that a kid should be able to understand the game is the readability test (roblox-market-fit 16) applied to content [speaker anecdote, extended in the research notes].
+- **Rework adult sources to the target label.** Roblox Kids accounts (ages 5–8) can access only Minimal/Mild games that passed Roblox's selection process; Roblox Select accounts (9–15) can access games up to Moderate; Restricted is 18+ only [official, Roblox newsroom/Help Center 2026 — check Creator Hub "Roblox Kids and Select" for current rules]. The speaker's point that a kid should be able to understand the game is the readability test (roblox-market-fit 16) applied to content [speaker anecdote, extended in the research notes].
 - **Do not treat a source as a Roblox metric.** A Steam wishlist, a YouTube view, a portal vote and a chart rank are not Roblox concurrent users (roblox-market-fit 15, section 4, rule 5).
 
 ---

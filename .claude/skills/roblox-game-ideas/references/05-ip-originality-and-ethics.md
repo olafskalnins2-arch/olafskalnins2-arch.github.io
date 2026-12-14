@@ -118,7 +118,7 @@ Rule: do not clone small indie games wholesale. Transform them into something th
 - Transformation means at least one meaningful change to the core fantasy or core loop, plus new setting, theme, content, progression, or social structure. Changing only the skin of a mechanic is not transformation.
 - Keep an attribution record of what was borrowed. This record is the first thing a claim or an ethical complaint will ask for.
 - Ethics does not require refusing every game-inspired idea. The speaker's favorite source, short challenge minigames from trends, is a legitimate inspiration pattern because the trend is public culture, not one developer's work. Claude should still transform the expression: the team's own rules, its own art and its own copy.
-- Adult sources: a rework to the target maturity label is required. Research notes say games rated Minimal or Mild are eligible for Roblox's age-based account groups, which makes reworking an M-rated or adult source to Minimal or Mild the usual route. Verify the current eligibility rules in the Roblox documentation. This is a content and policy change first and an IP change second.
+- Adult sources: a rework to the target maturity label is required. Roblox Kids accounts (ages 5–8) can access only Minimal/Mild games that passed Roblox's selection process; Roblox Select accounts (9–15) can access games up to Moderate; Restricted is 18+ only [official, Roblox newsroom/Help Center 2026 — check Creator Hub "Roblox Kids and Select" for current rules]. Reworking an M-rated source to Mild keeps every age group open. This is a content and policy change first and an IP change second.
 
 ## 6. Transformation checklist (must be original before launch)
 
