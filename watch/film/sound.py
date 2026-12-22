@@ -1,18 +1,27 @@
 """Sound effects for the watch film: soft, deep and wide, synthesised and timed from the same numbers as film.js.
 python3 film/sound.py out.wav [gain]"""
-import sys, numpy as np
+import sys, os, json, numpy as np
 from scipy.signal import butter, sosfilt, sosfiltfilt, fftconvolve
 from scipy.ndimage import minimum_filter1d, uniform_filter1d
 from scipy.io import wavfile
-SR, LEN = 48000, 40.0; N = int(SR*LEN); rng = np.random.default_rng(5); TAU = 2*np.pi
+CUT = [(a/30, (b+1)/30) for a, b in json.load(open(os.environ['CUT']))] if 'CUT' in os.environ else [(0., 40.)]   # the parts of the film that are kept, in seconds
+OUT = np.concatenate([[0], np.cumsum([b-a for a, b in CUT])]); SR, LEN = 48000, round(float(OUT[-1]), 3); N = int(SR*LEN); rng = np.random.default_rng(5); TAU = 2*np.pi
 dry, room, hall = (np.zeros((N+SR*8, 2)) for _ in range(3))
 T = lambda d: np.arange(int(d*SR))/SR
 def filt(x, kind, f, o=2): return sosfilt(butter(o, f, kind, fs=SR, output='sos'), x, axis=0)
 def ss(a, b, x): u = np.clip((np.asarray(x, float)-a)/(b-a), 0, 1); return u*u*(3-2*u)
 def smoother(u): u = np.clip(u, 0, 1); return u**3*(u*(6*u-15)+10)
+def moved(x, t):
+    """where a sound goes in a shorter cut. What counts is its loudest moment: kept with its picture, moved along when it belongs to a cut, dropped otherwise"""
+    if len(CUT) == 1 or len(x) >= N: return t
+    e = np.abs(x if x.ndim == 1 else x.mean(1)); e = uniform_filter1d(e, 2400); p = t+np.argmax(e)/SR; n = [k for k, (a, b) in cuts.items() if a-.12 <= p < b-.12] or ['final']; a, b = cuts[n[0]]
+    for (u, v), o in zip(CUT, OUT):
+        if a-.01 <= u < b: return t-u+o if u-.05 <= p < v else t-a+o if p-a < .2 or (t <= a+.12 and len(x) > SR) else None
 def put(x, t, g=1., pan=0., r=.2, h=0.):
     """place a mono or stereo sound; r = small room, h = long hall"""
-    x = np.asarray(x); i = int(t*SR)
+    x = np.asarray(x); t = moved(x, t)
+    if t is None: return
+    i = int(t*SR)
     if i < 0: x = x[-i:]; i = 0
     if x.ndim == 1: p = (np.clip(pan, -1, 1)+1)*np.pi/4; x = np.stack([x*np.cos(p), x*np.sin(p)], 1)*1.41
     x = x[:len(dry)-i]*g; j = slice(i, i+len(x)); dry[j] += x; room[j] += x*r; hall[j] += x*h
@@ -66,10 +75,10 @@ def glass(t0, d, g, lo=1500, hi=5200, n=7, seed=1):
 cuts = {}; c = 0.
 for name, d in (('edge', 2.4), ('crown', 1.6), ('seconds', 1.8), ('markers', 1.6), ('strap', 1.5), ('hero', 2.4), ('open', 3.6), ('descend', 2.8), ('winding', 1.7), ('click', 1.4), ('mainspring', 1.6), ('train', 2.2), ('mesh', 1.5), ('escapement', 3.2), ('balance', 1.7), ('movement', 2.), ('hands', 1.5), ('close', 2.9), ('final', 2.6)): cuts[name] = (c, c+d); c = round(c+d, 1)
 at = lambda n: cuts[n][0]; end = lambda n: cuts[n][1]
-t = T(LEN)
+t = T(LEN); film = np.concatenate([a+np.arange(int(round((b-a)*SR)))/SR for a, b in CUT]); film = np.resize(film, len(t))   # film time of every sample
 
 # ---------- the room: very low, slowly moving air ----------
-lvl = np.interp(t, [0, 1.8, at('hero'), at('open')+.6, at('descend'), at('winding'), at('escapement'), at('escapement')+.3, end('escapement'), at('close'), 36.7, 36.95, 38.4, 40], [0, .8, .8, 1.25, 1.1, .75, .75, 1.35, .8, .9, 1.1, .7, .7, 0])
+lvl = np.interp(film, [0, 1.8, at('hero'), at('open')+.6, at('descend'), at('winding'), at('escapement'), at('escapement')+.3, end('escapement'), at('close'), 36.7, 36.95, 38.4, 40], [0, .8, .8, 1.25, 1.1, .75, .75, 1.35, .8, .9, 1.1, .7, .7, 0]); lvl = uniform_filter1d(lvl, SR//3)
 put(filt(pink(LEN), 'low', 130)*(lvl*(1+.25*np.sin(TAU*.11*t)))[:, None], 0, .05, 0, 0, .1); put(filt(pink(LEN), 'band', (250, 1100), 1)*lvl[:, None], 0, .011, 0, 0, .3)
 
 # one slow breath that carries across the cuts: tuned air, never a melody
@@ -155,7 +164,8 @@ a = at('close'); lock = a+.86*2.9*.662; strap = a+.86*2.9*.98   # the crystal cl
 put(sub(2., 40, 52, .5), a, .3, 0, 0, .2); d = lock-a; put(air(d, 90, 2600, .97, 2.6), a-.02, .27, 0, .1, .35)
 for r, q in layers(True):
     i = int(round(r*36)); put(clack(360+300*(1-r)+30*(i*5 % 7), .5+.5*(1-r), i+3), min(q, lock-.05), .15+.17*(1-r), .5*np.sin(i*2.4), .32, .2)
-for z in (dry, room, hall): i, j = int((lock-.09)*SR), int(lock*SR); z[i:j] *= np.linspace(1, .15, j-i)[:, None]
+lk = next(lock-u+o for (u, v), o in zip(CUT, OUT) if u <= lock < v)
+for z in (dry, room, hall): i, j = int((lk-.09)*SR), int(lk*SR); z[i:j] *= np.linspace(1, .15, j-i)[:, None]
 put(add(clack(190, 1.8, 2), np.concatenate([np.zeros(int(.034*SR)), clack(255, 1.2, 6)*.7])), lock, 1.05, 0, .35, .55); put(sub(3.4, 88, 32, .005, .55), lock, 1.25, 0, .06, .45); put(body(147, 2.6, (1, 1.5, 2.26, 3.03, 4.2), .4, .003, 21), lock, .12, 0, .1, 1.); put(air(1.8, 110, 1900, .06, 1.6), lock-.02, .2, 0, .1, .6)
 put(clack(230, 1.1, 8), strap, .4, 0, .35, .4); put(sub(1.2, 60, 38, .01), strap, .35, 0, 0, .2)
 glass(at('final')-.1, 2.6, .6, 1100, 4000, seed=14)
@@ -179,5 +189,5 @@ mix = filt(mix, 'high', 28); top = mix-filt(mix, 'low', 8000, 1); mix = mix-.12*
 lo = filt(mix, 'low', 120, 1); m = lo.mean(1, keepdims=True); mix = mix-lo+.68*m   # keep the bass in the middle
 e = np.sqrt(np.maximum(sosfiltfilt(butter(1, 5, 'low', fs=SR, output='sos'), (mix**2).mean(1)), 1e-9)); mix *= ((.1/np.maximum(e, .012)).clip(.55, 3.)**.2)[:, None]
 mix *= float(sys.argv[2] if len(sys.argv) > 2 else 1.05); mix = np.tanh(mix*.8)/.8
-g = np.minimum(1, .8/np.maximum(np.abs(mix).max(1), 1e-6)); mix *= uniform_filter1d(minimum_filter1d(g, 720), 720)[:, None]; mix *= (1-ss(39.5, 40, t))[:, None]
+g = np.minimum(1, .8/np.maximum(np.abs(mix).max(1), 1e-6)); mix *= uniform_filter1d(minimum_filter1d(g, 720), 720)[:, None]; mix *= (1-ss(LEN-.5, LEN, t))[:, None]
 wavfile.write(sys.argv[1], SR, (np.clip(mix, -1, 1)*32767).astype(np.int16)); a = at('escapement'); print('lock', round(lock, 3), 'strap', round(strap, 3), 'land', round(when(.034), 3), round(when(1.034), 3), 'peak', np.abs(mix).max().round(3))
