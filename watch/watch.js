@@ -1,5 +1,6 @@
 import * as T from './three.module.min.js';
 import { OrbitControls } from './OrbitControls.js';
+import * as ESC from './escapement.js';
 
 /* Units are millimetres. +z faces the wearer (dial side), -z the wrist.
    Every wheel has its real tooth count; ratios come from the counts. */
@@ -155,16 +156,14 @@ const arbor = (g, z0, z1, r = .3) => { rod(r, z0 + .35, z1 - .35, mat.steel, g);
   const f = part('Gear train', 'Fourth wheel', [0, 0, -16], '70 teeth, 10-leaf pinion, one turn per minute', 'Driven 7.5:1 by the third wheel. The seconds hand rides on its front pivot.');
   spin.f = grp(f, ...FO); gear(70, .105, -2.85, .2, mat.gilt, spin.f, { spokes: 5 }); gear(10, .12, -2.15, .6, mat.steel, spin.f, { a: phase(75, 0, 10, dir(TH, FO)), b: .015 }); arbor(spin.f, -4.7, -.6, .27); rod(.13, -.7, 2, mat.steel, spin.f);
   const e = part('Escapement', 'Escape wheel', [0, 0, -9], '15 club teeth, 7-leaf pinion, 10 turns per minute', 'Released half a tooth at a time by the pallet fork. This is what makes the tick.');
-  spin.e = grp(e, ...ES); const pts = []; for (let i = 0; i < 15; i++) for (const [r, a] of [[1.95, -13], [2.02, -9], [2.34, -6.6], [2.66, -4.4], [2.6, 0], [2.3, -2.4], [2, -5]]) pts.push(pol(r, (i * 24 + a) * D)); 
+  spin.e = grp(e, ...ES); const pts = []; for (let i = 0; i < 15; i++) for (const [r, a] of ESC.TOOTH) pts.push(pol(r, (i * 24 + a) * D)); 
   const s = poly(pts); for (let k = 0; k < 4; k++) { const h = new T.Path(); for (let i = 0; i <= 10; i++) h[i ? 'lineTo' : 'moveTo'](...pol(1.6, (k * 90 + 8 + i * 7.4) * D)); for (let i = 4; i >= 0; i--) h.lineTo(...pol(.6, (k * 90 + 20 + i * 12.5) * D)); h.closePath(); s.holes.push(h); }
-  mesh(ext(s, -2, -1.8, .02), mat.steel, spin.e).rotation.z = gam - 30 * D; gear(7, .105, -2.8, .7, mat.steel, spin.e, { a: phase(70, 0, 7, dirE), b: .01 }); arbor(spin.e, -4.7, -.6, .2); }
+  mesh(ext(s, -2, -1.8, .015), mat.steel, spin.e).rotation.z = gam - 30 * D; gear(7, .105, -2.8, .7, mat.steel, spin.e, { a: phase(70, 0, 7, dirE), b: .01 }); arbor(spin.e, -4.7, -.6, .2); }
 
 // Escapement: drawn with escape wheel below (-y) and balance above (+y), then turned into place
 { const p = part('Escapement', 'Pallet fork', [0, 0, -15], 'Swings 11.6°, two ruby pallet stones', 'Locks and frees the escape wheel, and passes each push to the balance. The stones catch the teeth in turn.');
   const o = grp(p, ...PA); o.rotation.z = gam - PI / 2; const f = spin.fork = grp(o);
-  const s = (q, a = -2, b = -1.8) => mesh(ext(q, a, b, .02), mat.steel, f);
-  s(poly([[-2.12, -.28], [-1.5, -.42], [-.4, -.3], [.4, -.3], [1.25, -.3], [1.78, -.1], [1.72, .18], [.42, .34], [.16, 1], [.13, 2.55], [.42, 2.85], [.42, 3.42], [.19, 3.42], [.17, 3.05], [-.17, 3.05], [-.19, 3.42], [-.42, 3.42], [-.42, 2.85], [-.13, 2.55], [-.16, 1], [-.42, .34], [-2.05, .1]]));
-  for (const a of [63, 123]) { const b = mesh(new T.BoxGeometry(.95, .27, .3), mat.ruby, f); const [x, y] = pol(2.64 + .475, a * D, [0, -3]); b.position.set(x, y, -1.9); b.rotation.z = a * D; }
+  mesh(ext(poly(ESC.FORK), -2, -1.8, .015), mat.steel, f); for (const q of ESC.STONES) mesh(ext(poly(q), -2.06, -1.74, 0), mat.ruby, f);
   arbor(f, -3, -.6, .2);
   const b = part('Escapement', 'Pallet bridge', [0, 0, -20], 'Two screws', 'Holds the rear pivot of the pallet fork.');
   const E = [-8.7, -7.1], bs = bar(...PA, ...E, .95, 1.15); bs.holes.push(circ(...PA, .5, 24)); mesh(ext(bs, -3.1, -2.6, .06), mat.bridge, b); rod(.95, -2.65, -1, mat.brushed, b, ...E); jewel(b, ...PA, -3, .42); screw(b, -8.95, -6.55, -3.1, .4); screw(b, -8.3, -7.6, -3.1, .4); }
@@ -254,10 +253,10 @@ function mechanism(dt) {
   const want = S.p > 0 ? 270 * Math.min(1, .62 + S.p * 1.2) : 0; S.amp += (want - S.amp) * (1 - Math.exp(-dt * 1.4));
   // Balance angle -> fork angle -> escape step. At high speed the beat is too quick to draw, so the train runs smoothly.
   const fast = S.speed > 5; S.vis += alive ? dt * 5 : 0;
-  const b = fast ? S.vis : S.t * 5, m = Math.round(b), th = S.amp * Math.sin(PI * b), sg = m % 2 ? -1 : 1, x = clamp((sg * th / 28.5 + 1) / 2);
-  const step = fast ? S.t * 5 : m - 1 + x * x * (3 - 2 * x), tq = step / 5;
+  const b = fast ? S.vis : S.t * 5, m = Math.round(b), th = S.amp * Math.sin(PI * b), al = ESC.forkAngle(th);
+  const step = fast ? S.t * 5 : ESC.wheelSteps(m, al), tq = step / 5;
   if (m !== lastBeat) { lastBeat = m; if (!fast && adv && S.speed > .02) click(.22, m % 2 ? 4600 : 3900); }
-  spin.bal.rotation.z = th * D; const tc = clamp(th, -28.5, 28.5) * D; spin.fork.rotation.z = -Math.atan(.7 * Math.sin(tc) / (3.9 - .7 * Math.cos(tc)));
+  spin.bal.rotation.z = th * D; spin.fork.rotation.z = al;
   spin.hs.shape(s => [mix(.45, 3.2, s) * (1 - .05 * Math.sin(PI * s) * th / 270), PI / 2 - TAU * 12 * (1 - s) + th * D * (1 - s)]);
   const h = tq / 3600 * TAU; spin.c.rotation.z = -h; spin.t.rotation.z = h * 8; spin.f.rotation.z = spin.sh.rotation.z = -(h * 60 % TAU); spin.e.rotation.z = h * 600 % TAU;
   const ba = h / 6.5, arb = ba + S.p * 7 * TAU; spin.bar.rotation.z = spin.lid.rotation.z = spin.spr.rotation.z = ba; spin.arb.rotation.z = spin.rat.rotation.z = arb; spin.cw.rotation.z = -arb * N.rat / N.cw;
@@ -281,7 +280,7 @@ const views = { front: () => go(place(0, tall && S.e > .3 ? 80 : 4, fit(S.e * .2
   beat: () => { auto = false; S.solo = false; tween(0); beatView(); } };
 let ghost = false;
 const veil = on => { for (const m of [mat.balance, mat.hair]) { m.transparent = on; m.opacity = on ? .16 : 1; m.depthWrite = !on; m.needsUpdate = true; } spin.bal.traverse(o => { if (o.material === mat.balance) o.castShadow = !on; }); };
-function beatView() { ghost = true; veil(true); showOnly(); select(parts.find(p => p.name === 'Pallet fork'), false); paint(S.sel, false); go(place(180 + 10, 10, tall ? 48 : 30, [PA[0], PA[1], -2])); speed(.05); }
+function beatView() { ghost = true; veil(true); showOnly(); select(parts.find(p => p.name === 'Pallet fork'), false); paint(S.sel, false); go(place(180 + 10, 10, tall ? 46 : 30, [PA[0], PA[1], -2])); speed(.05); }
 function showOnly() { const hideSet = ['Display caseback', 'Back gasket', 'Balance cock', 'Train bridge', 'Pallet bridge', 'Case', 'Strap', 'Barrel bridge', 'Centre wheel', 'Mainspring barrel', 'Mainspring', 'Barrel arbor', 'Barrel cover', 'Winding pinion', 'Sliding pinion', 'Crown and stem', 'Crown wheel', 'Ratchet wheel', 'Click and click spring']; for (const p of parts) if (hideSet.includes(p.name)) p.g.visible = !ghost && p.g.visible; }
 function unghost() { if (ghost) { ghost = false; veil(false); layout(); } }
 let tw = null; function tween(to, s = 1.8) { if (still) { explode(to); if (ghost) showOnly(); return; } tw = { a: S.e, b: to, k: 0, s }; }
