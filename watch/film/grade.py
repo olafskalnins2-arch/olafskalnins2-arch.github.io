@@ -18,8 +18,8 @@ def lab(f):
         n = rd(f+d)
         if n is None: continue
         n = enc(n); fl = dis.calc(G, g8(n), None); m = cv2.remap(n, X+fl[..., 0], Y+fl[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); df = cv2.GaussianBlur(np.abs(m-e).max(2), (0, 0), 1.2); k = (.9 if abs(d) == 1 else .6)*np.exp(-(df/(.012+.10*lum(e)))**2); acc += m*k[..., None]; wt += k
-    e = acc/wt[..., None]; e = cv2.resize(e, (W, H), interpolation=cv2.INTER_LANCZOS4) if w != W else e; e = np.clip(e, 0, .9999); s = W/1080
-    e = np.clip(e+np.clip(e-cv2.GaussianBlur(e, (0, 0), 1.3*s), -.05, .05)*.55, 0, .9999); x = dec(e); al = x[..., 3:].copy(); al = np.clip(e[..., 3:]*2, 0, 1); x = x[..., :3]
+    e = acc/wt[..., None]; e = cv2.resize(e, (W, H), interpolation=cv2.INTER_CUBIC) if w != W else e; e = np.clip(e, 0, .9999); s = W/1080
+    e = np.clip(e+np.clip(e-cv2.GaussianBlur(e, (0, 0), 1.3*s), -.05, .05)*float(os.environ.get('SHARP', 0)), 0, .9999); x = dec(e); al = x[..., 3:].copy(); al = np.clip(e[..., 3:]*2, 0, 1); x = x[..., :3]
     # glass in front of the sensor: a tight halo and a wide faint veil, both from the real highlights
     sm = cv2.resize(np.minimum(x, 12), (W//4, H//4), interpolation=cv2.INTER_AREA); veil = sum(cv2.GaussianBlur(sm, (0, 0), r*s)*k for r, k in ((1.5, .035), (5, .02), (18, .014), (50, .008))); x = x*.95+cv2.resize(veil, (W, H), interpolation=cv2.INTER_LINEAR)
     yy, xx = np.mgrid[0:H, 0:W].astype('f4'); u, v = xx/W-.5, (yy/H-.5)*16/9; r = np.hypot(u, v); bg = np.array([.0060, .0050, .0035], 'f4')*(.35+q['glow']*.25)*np.exp(-((u/.55)**2+((v+.05)/.75)**2))[..., None]

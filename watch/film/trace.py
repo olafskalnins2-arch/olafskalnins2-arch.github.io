@@ -1,14 +1,20 @@
 """Path-traces the film with Blender's Cycles. Light, shadow, reflection, depth of field and motion blur are all simulated, none are painted on.
-python trace.py <export dir> <out dir> <first> <last> [step] ; env: W (width), SPP, THREADS"""
-import bpy, sys, os, json, math, time, numpy as np
+python trace.py <export dir> <out dir> <first> <last> [step] ; env: W (width), SPP, THREADS, DEVICE=GPU (NVIDIA)"""
+import bpy, sys, os, glob, json, math, time, numpy as np
 from mathutils import Matrix, Vector
-sys.path.append(bpy.utils.resource_path('LOCAL')+'/python/lib/python3.13/site-packages')  # oslquery ships inside Blender
+sys.path += [os.path.dirname(p) for p in glob.glob(bpy.utils.resource_path('LOCAL')+'/python/**/site-packages/oslquery*', recursive=True)]  # oslquery ships inside Blender, in a different folder on each system
 import cycles.osl
 ex, out, a, b = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); step = int(sys.argv[5]) if len(sys.argv) > 5 else 1
 W = int(os.environ.get('W', 720)); SPP = int(os.environ.get('SPP', 6)); here = os.path.dirname(os.path.abspath(__file__)); os.makedirs(out, exist_ok=True)
 meta = json.load(open(f'{ex}/meta.json')); F = meta['frames']; nn = len(meta['nodes']); mats = np.fromfile(f'{ex}/mats.bin', 'f4').reshape(len(F), 2, nn, 4, 4).transpose(0, 1, 2, 4, 3); cams = np.fromfile(f'{ex}/cams.bin', 'f4').reshape(len(F), 2, 4, 4).transpose(0, 1, 3, 2)
 bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = 'CYCLES'; cy = sc.cycles
-cy.device = 'CPU'; cy.samples = SPP; cy.use_adaptive_sampling = True; cy.adaptive_threshold = float(os.environ.get('NOISE', .1)); cy.adaptive_min_samples = int(os.environ.get('MIN', 4)); cy.denoising_quality = os.environ.get('DQ', 'BALANCED'); cy.use_denoising = True; cy.denoiser = 'OPENIMAGEDENOISE'; cy.denoising_input_passes = 'RGB_ALBEDO_NORMAL'; cy.denoising_prefilter = 'FAST'; cy.shading_system = True
+if os.environ.get('DEVICE') == 'GPU':   # the metal is an OSL shader, which on a graphics card needs OptiX
+    pf = bpy.context.preferences.addons['cycles'].preferences; pf.compute_device_type = 'OPTIX'; pf.get_devices(); gpu = [d for d in pf.devices if d.type == 'OPTIX']
+    if not gpu: raise SystemExit('no OptiX graphics card found: update the NVIDIA driver')
+    for d in pf.devices: d.use = d.type == 'OPTIX'
+    cy.device = 'GPU'; cy.denoising_use_gpu = True; print('GPU', gpu[0].name, flush=True)
+else: cy.device = 'CPU'
+cy.samples = SPP; cy.use_adaptive_sampling = True; cy.adaptive_threshold = float(os.environ.get('NOISE', .1)); cy.adaptive_min_samples = int(os.environ.get('MIN', 4)); cy.denoising_quality = os.environ.get('DQ', 'BALANCED'); cy.use_denoising = True; cy.denoiser = 'OPENIMAGEDENOISE'; cy.denoising_input_passes = 'RGB_ALBEDO_NORMAL'; cy.denoising_prefilter = os.environ.get('PF', 'FAST'); cy.shading_system = True
 cy.max_bounces = int(os.environ.get('B', 5)); cy.diffuse_bounces = 2; cy.glossy_bounces = 5; cy.transmission_bounces = 8; cy.transparent_max_bounces = 12; cy.caustics_reflective = False; cy.caustics_refractive = False; cy.sample_clamp_indirect = 4; cy.blur_glossy = .3
 r = sc.render; r.resolution_x, r.resolution_y = W, W*16//9; r.film_transparent = True; r.use_persistent_data = True; r.use_motion_blur = True; r.motion_blur_shutter = .5; r.threads_mode = 'FIXED'; r.threads = int(os.environ.get('THREADS', 4)); r.image_settings.file_format = 'OPEN_EXR'; r.image_settings.color_depth = '16'; r.image_settings.exr_codec = 'DWAA'; r.image_settings.color_mode = 'RGBA'; sc.view_settings.view_transform = 'Raw'
 # ---------- materials ----------
@@ -103,4 +109,4 @@ for f in ([int(x) for x in os.environ['FR'].split()] if 'FR' in os.environ else 
     en.image = ENV[q['set']]; mp.inputs['Rotation'].default_value = (0, -q['env'], 0); bg.inputs[1].default_value = q['ei']; sl.energy = q['sun']*KEY; so.rotation_quaternion = Vector(q['sd']).to_track_quat('Z', 'Y')
     cd.dof.focus_distance = q['d']
     # aperture as a real opening in scene millimetres: Cycles uses lens/(2*fstop) scaled to metres
-    cd.dof.aperture_fstop = (cd.lens*1e-3)/(2*q['ap']*q['d']*.0062*FST); cy.seed = f; sc.frame_set(1); r.filepath = fn+'.tmp.exr'; bpy.ops.render.render(write_still=True); os.replace(fn+'.tmp.exr', fn); print('FRAME', f, q['shot'], round(time.time()-t0, 1), 's', flush=True)
+    cd.dof.aperture_fstop = (cd.lens*1e-3)/(2*q['ap']*q['d']*.0062*FST); cy.seed = f+int(os.environ.get('SEED', 0)); sc.frame_set(1); r.filepath = fn+'.tmp.exr'; bpy.ops.render.render(write_still=True); os.replace(fn+'.tmp.exr', fn); print('FRAME', f, q['shot'], round(time.time()-t0, 1), 's', flush=True)
