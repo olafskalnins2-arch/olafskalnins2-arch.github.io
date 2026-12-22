@@ -2,7 +2,7 @@
 python grade.py <export dir> <exr dir> <out dir> <first> <last> [step]"""
 import os, sys, json, cv2, OpenEXR, numpy as np; from multiprocessing import Pool
 cv2.setNumThreads(1); ex, src, out, a, b = *sys.argv[1:4], int(sys.argv[4]), int(sys.argv[5]); step = int(sys.argv[6]) if len(sys.argv) > 6 else 1
-F = json.load(open(f'{ex}/meta.json'))['frames']; W = int(os.environ.get('OUTW', 1080)); H = W*16//9; os.makedirs(out, exist_ok=True); EX = float(os.environ.get('EX', 1.45)); GAIN = dict(open=.8, markers=1.7, seconds=1.3, crown=1.15, close=.9, descend=1.1)
+F = json.load(open(f'{ex}/meta.json'))['frames']; W = int(os.environ.get('OUTW', 1080)); H = W*16//9; os.makedirs(out, exist_ok=True); EX = float(os.environ.get('EX', 1.45)); GAIN = dict(open=.8, markers=2.7, seconds=1.4, escapement=1.35, crown=1.15, close=.9, descend=1.1)
 def rd(f):   # blue, green, red, alpha
     p = f'{src}/f{f:04d}.exr'
     if not os.path.exists(p): return None
