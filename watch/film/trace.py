@@ -48,6 +48,10 @@ sew = object.__new__(Rig); sew.unit = 1.; sew.mats = MAT; sew.sc = sc; sew.leath
 def strap(o, P, sy, L):
     # real sewing: twisted three-strand thread in a pressed groove, down through needle holes. The path follows the bend of the strap (see half() in watch.js)
     import bmesh; b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-4); bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(o.data); b.free(); o.data.materials.clear(); o.data.materials.append(MAT['hide']); o.data.materials.append(MAT['edge'])
+    if sy < 0:   # seven holes punched through the tail, with a slightly pressed rim
+        for v in (36, 41, 46, 51, 56, 61, 65.5):
+            a = v/33; q = sew.add(f'punch{v}', Rig.lathe([(0, -2), (.8, -2), (.8, .42), (.98, .62), (.98, 2), (0, 2)], 96), None, o, (0, sy*(24.05+33*math.sin(a)), -5.2-33*(1-math.cos(a)))); q.rotation_quaternion = Matrix.Rotation(-a*sy, 4, 'X').to_quaternion(); sew.cut(o, q)
+        sc.view_layers[0].update()
     w = lambda v: 9.9*(1-.16*min(1, v/45)); h = lambda v: .95-.4*min(1, v/22); mid = []
     for x in (-1, 1):
         path = []
@@ -74,7 +78,7 @@ for g in meta['groups']:
             far = np.repeat(np.hypot(P[:, 0], P[:, 1]).reshape(-1, 3).min(1) > 2.4, 3); cut = [(m, t) for m, t in ((far, 'balance'), (~far, g['mat'])) if m.any()]
         for m, tag in cut[1:]+cut[:1] if len(cut) > 1 else cut:
             me = mesh(g['f'], P[m], Q[m], L[m], M[m], U[m]); me.materials.append(MAT[g['mat']]); o = bpy.data.objects.new(g['f'], me); sc.collection.objects.link(o); o.parent = nodes[g['node']]; kids[g['node']].append((o, tag))
-            if g['mat'] == 'leather': side = meta['nodes'][g['node']] == 'Strap, buckle side'; strap(o, P, 1 if side else -1, 44 if side else 72); kids[g['node']] += [(k, 'thread') for k in o.children]
+            if g['mat'] == 'leather': side = meta['nodes'][g['node']] == 'Strap, buckle side'; strap(o, P, 1 if side else -1, 44 if side else 72); kids[g['node']] += [(k, 'thread') for k in o.children if not k.get('tool')]
         continue
     sc.collection.objects.link(o); o.parent = nodes[g['node']]; kids[g['node']].append((o, g['mat']))
 def ribbon(k, f):
