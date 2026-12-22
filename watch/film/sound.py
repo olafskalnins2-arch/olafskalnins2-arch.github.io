@@ -1,142 +1,173 @@
-"""Sound effects for the watch film, synthesised and timed from the same formulas as film.js.
-python3 film/sound.py out.wav"""
+"""Sound effects for the watch film: soft, deep and wide, synthesised and timed from the same numbers as film.js.
+python3 film/sound.py out.wav [gain]"""
 import sys, numpy as np
-from scipy.signal import butter, sosfilt, fftconvolve
-from scipy.io import wavfile
-SR, LEN = 48000, 30.0; N = int(SR*LEN); rng = np.random.default_rng(7)
-dry = np.zeros((N+SR*4, 2)); room = np.zeros_like(dry); hall = np.zeros_like(dry)
-T = lambda d: np.arange(int(d*SR))/SR
-def filt(x, kind, f, o=2): return sosfilt(butter(o, f, kind, fs=SR, output='sos'), x)
-def ss(a, b, x): u = np.clip((x-a)/(b-a), 0, 1); return u*u*(3-2*u)
-def put(x, t, g=1., pan=0., r=.15, h=0.):
-    """place a mono sound: pan -1..1, r = room send, h = hall send"""
-    i = int(t*SR); x = np.asarray(x)
-    if i < 0: x = x[-i:]; i = 0
-    x = x[:len(dry)-i]; p = (np.clip(pan, -1, 1)+1)*np.pi/4
-    st = np.stack([x*np.cos(p), x*np.sin(p)], 1)*g*1.3; j = slice(i, i+len(x)); dry[j] += st; room[j] += st*r; hall[j] += st*h
-noise = lambda d: rng.standard_normal(int(d*SR))
-def ring(f, d, ratios=(1, 2.76, 5.4, 8.93, 13.3), bright=.6, att=.0004):
-    """struck metal: a handful of inharmonic, decaying partials"""
-    t = T(d*1.6); y = np.zeros_like(t)
-    for k, r in enumerate(ratios):
-        if f*r < 20000: y += bright**k*np.sin(2*np.pi*f*r*(1+rng.uniform(-.004, .004))*t+rng.uniform(0, 6))*np.exp(-t/(d*.32/(1+.55*k)))
-    return y*np.clip(t/att, 0, 1)*np.clip((t[-1]-t)/.01, 0, 1)*.5
-def tick(f=3600, body=1., d=.05):
-    """one watch beat: unlock, impulse, drop within a few milliseconds"""
-    y = np.zeros(int(.12*SR))
-    for dt, g, k in ((0, .45, 1.25), (.0045, .35, .8), (.0105, 1., 1.)):
-        c = ring(f*k, d, (1, 1.62, 2.41, 3.9), .7)*g; c[:int(.0015*SR)] += noise(.0015)*.35*g; i = int(dt*SR); m = min(len(c), len(y)-i); y[i:i+m] += c[:m]
-    t = T(.12); return y+body*.5*np.sin(2*np.pi*310*t)*np.exp(-t/.012)
-def boom(d=2.2, f0=120, f1=34, drive=2.4):
-    t = T(d); f = f1+(f0-f1)*np.exp(-t/.07); y = np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-t/(d*.3)); y = np.tanh(y*drive)
-    return y*np.clip(t/.002, 0, 1)+filt(noise(d), 'low', 240)*np.exp(-t/.16)*1.6
-def sweep(x, fc, q=.9):
-    """noise through a band-pass whose centre moves (state-variable filter, block-wise)"""
-    lo = bp = 0.; out = np.empty_like(x); g = 2*np.sin(np.pi*np.clip(fc, 30, 7500)/SR)
-    for i in range(len(x)): lo += g[i]*bp; hp = x[i]-lo-q*bp; bp += g[i]*hp; out[i] = bp
-    return out
-def whoosh(d, peak=.5, lo=250, hi=2600, sharp=2.2):
-    t = T(d)/d; e = np.where(t < peak, (t/peak)**sharp, ((1-t)/(1-peak))**(sharp*.8)); return sweep(noise(d), lo+(hi-lo)*e, .7)*e*.8
-def fly(t, d, g, a, b, peak=.5, lo=250, hi=2600, h=.25):
-    y = whoosh(d, peak, lo, hi); n = len(y); p = (np.linspace(a, b, n)+1)*np.pi/4; i = max(0, int((t-d*peak)*SR)); st = np.stack([y*np.cos(p), y*np.sin(p)], 1)*g; dry[i:i+n] += st; hall[i:i+n] += st*h; room[i:i+n] += st*.2
-def hum(t0, t1, g, f=100):
-    t = T(t1-t0); y = sum(a*np.sin(2*np.pi*f*k*t+k) for k, a in ((1, 1), (2, .7), (3, .35), (6, .16), (11, .06))); y *= np.clip(t/.03, 0, 1)*np.clip((t[-1]-t)/.35, 0, 1); put(y*(1+.05*np.sin(2*np.pi*7*t)), t0, g, 0, .1, .05)
-def strike(t0, g=1., pan=0., big=0.):
-    """a lamp striking: same stutter pattern as the picture"""
-    for i, v in enumerate((1, .15, .8, .1, .55, 1)):
-        x = filt(noise(.05), 'band', (900, 9000))*np.exp(-T(.05)/.007)*v; z = np.sign(np.sin(2*np.pi*100*T(.05)))*filt(noise(.05), 'high', 2500)*.18*v; put(x+z, t0+i*.05, g*.5, pan, .3, .35); put(ring(2100+300*i, .12, bright=.5)*v, t0+i*.05, g*.12, pan, .3, .3)
-    if big: put(boom(1.6, 90, 42, 2), t0+.25, big, 0, .1, .4)
-
-# ---------- the air in the room ----------
-t = T(LEN); bed = filt(rng.standard_normal(N), 'low', 160, 2)*.5+filt(rng.standard_normal(N), 'band', (300, 900), 1)*.05
-lvl = np.interp(t, [0, .25, 1.6, 5.2, 5.5, 5.7, 7.6, 8.7, 17.8, 18.1, 20.6, 21, 24.8, 27.55, 27.68, 27.9, 29.3, 30], [.15, .3, .5, .55, .1, 1.5, 1.2, .5, .45, 1.3, 1.2, .5, .5, 1, .05, .8, .4, 0]); put(bed*lvl, 0, .07, 0, 0, .05)
-low = sum(np.sin(2*np.pi*f*t+f)*(1+.3*np.sin(2*np.pi*r*t+f)) for f, r in ((41, .13), (61.7, .21), (87.3, .17), (131, .11)))*.25; put(np.tanh(low*1.5)*lvl, 0, .045)
-
-# ---------- 0-5.2  lights, dial, whole watch ----------
-strike(.25, .9, -.35, .35); hum(.5, 1.7, .012)
-x = T(1.5); sh = sum(np.sin(2*np.pi*f*x+f)*np.sin(np.pi*np.clip((x-i*.09)/1.0, 0, 1))**2 for i, f in enumerate((1870, 2543, 3391, 4467, 6113))); put(sh*.2, .3, .055, .2, .2, 1.)   # light running along the edge
-fly(.95, 1.3, .16, -.7, .6, .55, 400, 3000)
-for k in range(9, 17): put(tick(3500 if k % 2 else 4100, 1.4, .07), k*.2, .52 if k > 8 else .3, .15*(-1)**k, .35, .22)   # each beat of the seconds hand
-strike(2.15, .45, .3); hum(2.4, 3.4, .008)
-fly(3.55, 1.5, .55, -.9, .8, .35, 180, 1900); fly(3.75, .9, .3, .8, -.7, .4, 300, 3400)
-strike(3.95, 1.1, 0, .85); hum(4.2, 5.5, .016)
-for k in range(21, 28): put(tick(3500 if k % 2 else 4100, 1), k*.2, .17, 0, .3, .25)
-
-# ---------- 5.2-8.8  wind-up, burst, slow swarm, snap ----------
-d = .75; x = T(d); r = sweep(noise(d), 200+5200*(x/d)**3)*(x/d)**3.2; put(r, 5.55-d-.02, .95, 0, .1, .2)
-put(np.sin(2*np.pi*np.cumsum(70+420*(x/d)**3)/SR)*(x/d)**3, 5.55-d-.02, .16)
-put(boom(3.2, 170, 31, 3.4), 5.55, 1.25, 0, .15, .5); put(filt(noise(.5), 'high', 900)*np.exp(-T(.5)/.06), 5.55, .55, 0, .3, .7); put(whoosh(1.1, .06, 200, 5200), 5.55, .7, 0, .2, .5)
-for i in range(70):   # metal scattering
-    a = rng.exponential(.22); put(ring(rng.uniform(900, 6800), rng.uniform(.12, .7)), 5.56+a, rng.uniform(.03, .13)*np.exp(-a), rng.uniform(-1, 1), .3, .6)
-for i in range(16):   # slow motion: long, low, bowed-sounding rings
-    q = ring(rng.uniform(190, 760), 2.4, (1, 2.32, 4.25, 6.63), .55, .12); put(q, 5.9+i*.105+rng.uniform(-.03, .03), .045, rng.uniform(-.9, .9), .1, .9)
-fly(6.55, 1.5, .8, .9, -.8, .5, 90, 760, .5); fly(6.95, 1.1, .42, -.6, .9, .5, 120, 1100, .5); fly(7.35, .9, .45, -.9, .5, .5, 150, 1500, .5)   # case and buckle passing the lens
-fly(8.05, .9, .75, 0, 0, .75, 160, 3600, .3)
-for i in range(40):   # each part reaching its place in the stack
-    r = i/39; q = ring(1500+2600*rng.random(), .1, bright=.55); q[:90] += noise(90/SR)*.6; put(q, 7.75+(1-r)*.4+.58, .15, -.5+rng.random(), .35, .2)
-strike(8.55, .8, 0, 0); put(boom(1.8, 130, 40, 3), 8.76, .85, 0, .2, .4); put(ring(410, 1.1, (1, 1.51, 2.74, 4.1, 5.9), .7), 8.76, .2, 0, .2, .7); hum(8.8, 11.2, .015)
-for k in range(45, 56): put(tick(3500 if k % 2 else 4100, .8), k*.2, .13, .1*(-1)**k, .3, .3)
-
-# ---------- cuts ----------
-for i, c in enumerate((1.7, 11.2, 12.9, 14.3, 17.8, 21.9, 23.4, 24.8)):
-    s = (-1)**i; fly(c, .55, .7, -.9*s, .9*s, .5, 260, 4200, .25); put(boom(.7, 95, 45, 2), c, .28, 0, .1, .15)
-
-# ---------- 11.2-14.3  winding, mainspring ----------
-def crossings(f, a, b, n=60000): u = np.linspace(a, b, n); v = np.floor(f(u)); return u[1:][np.diff(v) != 0]
-wind = lambda q: (.88+.11*ss(-.15, 1.1, (q-11.2)/1.7))*7*50
-for i, c in enumerate(crossings(wind, 11.25, 12.86)):   # one click per ratchet tooth
-    q = ring(2300+140*(i % 3), .06, (1, 1.7, 2.9, 4.4), .75); q[:140] += noise(140/SR)*.9; put(q, c, .36, -.25, .4, .12); put(ring(620, .05), c+.006, .2, -.2, .3)
-coil = lambda q: ss(.04, .92, (q-12.9)/1.4)*7*50
-for i, c in enumerate(crossings(coil, 12.95, 14.25)):
-    if i % 2 == 0: put(ring(1700+7*i, .045, (1, 1.7, 2.9), .7), c, .11, .2*np.sin(i), .3, .1)
-x = T(1.3); u = ss(.0, 1, x/1.3); f = 95+310*u**1.6; cr = np.tanh(3*np.sin(2*np.pi*np.cumsum(f)/SR)*(1+.6*np.sin(2*np.pi*np.cumsum(f*.253)/SR)))*u*(1-ss(.93, 1, x/1.3)); put(filt(cr, 'band', (180, 2600)), 12.93, .1, 0, .3, .35)   # steel under tension
-
-# ---------- 14.3-17.8  gear train, one layer per wheel ----------
-for t0, rate, f, g, pan in ((14.4, 4, 520, .2, .3), (15, 8, 900, .13, -.4), (15.6, 15, 1500, .085, .4), (16.1, 30, 2700, .075, .1), (16.6, 30, 4300, .06, -.6)):
-    for c in np.arange(t0, 17.75, 1/rate): put(ring(f*rng.uniform(.98, 1.02), .05 if rate > 8 else .11, (1, 1.8, 3.1), .6), c, 2.2*g*min(1, (c-t0)/.4+.25), pan+.1*rng.standard_normal(), .4, .12)
-x = T(3.4); put(filt(noise(3.4), 'band', (500, 1500))*(.4+.6*(.5+.5*np.sin(2*np.pi*15*x)))*ss(0, 3.2, x), 14.35, .045, 0, .2, .1)
-
-# ---------- 17.8-21.9  the tick, slowed right down, then real time ----------
-def slowtick(a, m, b, put=lambda x, t, g, *k: put(x, t, g*.62, *k)):   # tooth unlocks, slides across the ruby, drops
-    put(ring(230, .9, (1, 2.1, 3.7, 6.2, 9.1), .68), a, .5, -.3, .3, .7); put(boom(.9, 110, 52, 2.5), a, .35, 0, .1, .3)
-    d = b-a; x = T(d); put(filt(noise(d), 'band', (700, 2600))*(.35+.65*rng.random(len(x)).round())*np.sin(np.pi*x/d)**1.4, a, .06, .1, .3, .5)
-    put(boom(1.8, 150, 36, 3.2), b, .95, .15, .15, .5); put(ring(165, 1.5, (1, 2.76, 5.4, 8.9, 13.3, 18.6), .74), b, .7, .25, .3, .8); put(filt(noise(.06), 'high', 1200)*np.exp(-T(.06)/.008), b, .45, .2, .3, .5)
-slowtick(18.576, 18.87, 19.167); slowtick(20.003, 20.25, 20.497)
-def beat(q): r = q-20.9; return 1.6+5*r-1.2*(1-np.exp(-r/.5))
-for i, c in enumerate(crossings(beat, 20.9, 21.88)): put(tick(3300 if i % 2 else 3900, 2., .08), c, .6, .2*(-1)**i, .4, .3)
-
-# ---------- 21.9-24.8  balance, hands ----------
-for k in range(8):
-    c = 21.9+.2*k; s = (-1)**k
-    if k: put(tick(3300 if k % 2 else 3900, 2.4, .09), c, .62, .25*s, .45, .3); put(boom(.3, 110, 60, 2), c, .22)
-    fly(c+.1, .2, .2, -.8*s, .8*s, .5, 300, 1500, .1)
-for c in np.arange(23.45, 24.78, 1/34): put(ring(2400+500*rng.random(), .035, (1, 1.8, 3.1), .6), c, .1, .3*np.sin(c*40), .35, .1)
-for i in range(4): fly(23.55+i*.38, .4, .34, -.9*(-1)**i, .9*(-1)**i, .5, 260, 2200, .2)
-
-# ---------- 24.8-30  vortex, slam, silence ----------
-d = 2.8; x = T(d); u = x/d; sw = .5+.5*np.sin(2*np.pi*np.cumsum(1.2+6*u**2)/SR); put(sweep(noise(d), 160+3600*u**2*(.35+.65*sw))*u**1.5*(.45+.55*sw), 27.68-d, .8, 0, .15, .3)
-put(np.tanh(2*np.sin(2*np.pi*np.cumsum(48+190*u**2.6)/SR))*u**2.4, 27.68-d, .16)
-for i in range(6): fly(25.3+i*.42-i*i*.015, .7, .3+.05*i, .95*(-1)**i, -.95*(-1)**i, .5, 160, 1500+350*i, .3)
-for i in range(40):   # parts seating, inside first
-    r = i/39; c = 25+r*1.75+.78; q = ring(700+2300*r+300*rng.random(), .16, bright=.62); q[:120] += noise(120/SR)*.7; put(q, c, .13+.16*r, .7*np.sin(i*2.4), .35, .25)
-    if i % 6 == 5: put(boom(.4, 120, 60, 2), c, .2+.25*r)
-for a in (dry, room, hall): a[int(27.62*SR):int(27.69*SR)] *= np.linspace(1, .03, int(27.69*SR)-int(27.62*SR))[:, None]   # breath before the hit
-put(boom(3.6, 190, 29, 4), 27.7, 1.5, 0, .2, .6); put(filt(noise(.4), 'high', 700)*np.exp(-T(.4)/.035), 27.7, .7, 0, .3, .6)
-for f, g in ((196, .5), (293, .32), (523, .26), (1180, .16), (2650, .09)): put(ring(f, 2.6, (1, 1.503, 2.76, 5.4, 8.9), .62), 27.7, g, rng.uniform(-.4, .4), .2, .8)
-strike(27.7, .8, 0, 0); hum(28, 29.9, .014)
-for k in range(143, 149): put(tick(3500 if k % 2 else 4100, 1.6, .07), k*.2, .4*(1-ss(29, 30.1, k*.2)*.5), .1*(-1)**k, .4, .5)
-
-# ---------- spaces and master ----------
-def space(d, lo, hi, pre):
-    n = int(d*SR); x = np.arange(n)/SR; ir = np.stack([filt(rng.standard_normal(n), 'band', (lo, hi), 1) for _ in range(2)], 1)*np.exp(-x/(d*.19))[:, None]; ir = np.vstack([np.zeros((int(pre*SR), 2)), ir]); return ir/np.sqrt((ir**2).sum(0))
-mix = dry.copy()
-for bus, ir, g in ((room, space(.5, 300, 9000, .004), .9), (hall, space(3.6, 140, 5200, .022), .75)):
-    for c in (0, 1): mix[:, c] += fftconvolve(bus[:, c], ir[:, c])[:len(mix)]*g
-mix = mix[:N]; mix = np.stack([filt(mix[:, c], 'high', 34) for c in (0, 1)], 1)
-# gentle levelling so ticks and slams both read on a phone speaker, then a look-ahead limiter
-e = np.sqrt(np.maximum(filt((mix**2).mean(1), 'low', 6, 1), 1e-9)); mix *= (np.clip(.12/np.maximum(e, .02), .6, 2.2)**.25)[:, None]
-mix = np.stack([filt(mix[:, c], 'low', 15000, 4) for c in (0, 1)], 1)*float(sys.argv[2] if len(sys.argv) > 2 else .8)
+from scipy.signal import butter, sosfilt, sosfiltfilt, fftconvolve
 from scipy.ndimage import minimum_filter1d, uniform_filter1d
-g = np.minimum(1, .72/np.maximum(np.abs(mix).max(1), 1e-6)); g = uniform_filter1d(minimum_filter1d(g, 480), 480); mix *= g[:, None]
-mix *= (1-ss(29.6, 30, t))[:, None]; mix[:240] *= np.linspace(0, 1, 240)[:, None]
-wavfile.write(sys.argv[1], SR, (np.clip(mix, -1, 1)*32767).astype(np.int16)); print('peak', np.abs(mix).max().round(3))
+from scipy.io import wavfile
+SR, LEN = 48000, 40.0; N = int(SR*LEN); rng = np.random.default_rng(5); TAU = 2*np.pi
+dry, room, hall = (np.zeros((N+SR*8, 2)) for _ in range(3))
+T = lambda d: np.arange(int(d*SR))/SR
+def filt(x, kind, f, o=2): return sosfilt(butter(o, f, kind, fs=SR, output='sos'), x, axis=0)
+def ss(a, b, x): u = np.clip((np.asarray(x, float)-a)/(b-a), 0, 1); return u*u*(3-2*u)
+def smoother(u): u = np.clip(u, 0, 1); return u**3*(u*(6*u-15)+10)
+def put(x, t, g=1., pan=0., r=.2, h=0.):
+    """place a mono or stereo sound; r = small room, h = long hall"""
+    x = np.asarray(x); i = int(t*SR)
+    if i < 0: x = x[-i:]; i = 0
+    if x.ndim == 1: p = (np.clip(pan, -1, 1)+1)*np.pi/4; x = np.stack([x*np.cos(p), x*np.sin(p)], 1)*1.41
+    x = x[:len(dry)-i]*g; j = slice(i, i+len(x)); dry[j] += x; room[j] += x*r; hall[j] += x*h
+def pink(d, ch=2):
+    n = int(d*SR); f = np.fft.rfftfreq(n, 1/SR); f[0] = f[1]; y = np.stack([np.fft.irfft(np.fft.rfft(rng.standard_normal(n))/np.sqrt(f), n) for _ in range(ch)], 1); return y/y.std()
+def air(d, lo, hi, peak=.5, a=2., width=1.):
+    """a breath of air whose tone opens and closes with its loudness; stereo, no hard edges"""
+    n = int(d*SR); u = np.arange(n)/n; e = np.where(u < peak, np.sin(np.pi/2*np.clip(u/peak, 0, 1)), np.cos(np.pi/2*np.clip((u-peak)/(1-peak), 0, 1))).clip(0, 1)**a; x = pink(d); out = np.zeros_like(x)
+    bands = np.geomspace(lo, hi, 7)
+    for k in range(6):   # louder = brighter
+        out += filt(x, 'band', (bands[k], bands[k+1]), 1)*(e**(1+k*.75))[:, None]
+    m = out.mean(1, keepdims=True); return (m+(out-m)*width)*.9
+def pan_move(x, a, b): p = (np.linspace(a, b, len(x))+1)*np.pi/4; return x*np.stack([np.cos(p), np.sin(p)], 1)*1.41
+def sub(d=1.6, f0=62, f1=36, att=.012, warm=.6):
+    """a soft low drop, felt more than heard, with a little warmth so small speakers show it"""
+    t = T(d); ph = TAU*np.cumsum(f1+(f0-f1)*np.exp(-t/.11))/SR; e = (1-np.exp(-t/att))*np.exp(-t/(d*.26))*np.clip((d-t)/.1, 0, 1); return (np.sin(ph)+warm*np.tanh(2.2*np.sin(ph))*.5+.16*np.sin(2*ph)*np.exp(-t/.25))*e
+def body(f, d, ratios, damp, att=.0012, seed=0):
+    """a struck object as a bank of damped modes; high modes die first, which is what makes it sound solid and not like a beep"""
+    r = np.random.default_rng(seed); t = T(d); y = np.zeros_like(t)
+    for k, q in enumerate(ratios):
+        fr = f*q*(1+r.uniform(-.012, .012))
+        if fr < 14000: y += np.sin(TAU*fr*t+r.uniform(0, 6))*np.exp(-t/(damp/(1+.9*k)))*(.78**k)
+    return y*(1-np.exp(-t/att))*np.clip((d-t)/.01, 0, 1)
+def tap(ms, lo, hi, att=.0008): t = T(.06); return filt(rng.standard_normal(len(t)), 'band', (lo, hi), 1)*np.exp(-t/(ms/1000))*(1-np.exp(-t/att))
+def add(*xs):
+    n = max(len(x) for x in xs); y = np.zeros(n)
+    for x in xs: y[:len(x)] += x
+    return y
+METAL = (1, 1.58, 2.24, 2.92, 3.76, 4.9); SOLID = (1, 1.43, 1.98, 2.71)
+def tick(k=0, deep=0.):
+    """one beat up close: felt-soft contact, small steel body, a touch of the case answering underneath"""
+    alt = k % 2; y = add(tap(1.6, 1800, 6500)*.5, body(1650 if alt else 1420, .12, METAL, .012, seed=k % 4)*.42, body(410 if alt else 365, .16, SOLID, .02, seed=9)*.4, body(150, .2, (1, 2.02), .035, .003)*(.22+deep)); p = int(.0085*SR)
+    return add(np.concatenate([np.zeros(p), y]), tap(1.2, 2200, 7000)*.17, body(2050, .05, METAL, .006, seed=3)*.13)
+def clack(f=520, w=1., seed=0):
+    """two well-fitted parts meeting: short, heavy, damped"""
+    return add(tap(2.2, 900, 5200)*.55, body(f*3.1, .2, METAL, .017, seed=seed)*.3, body(f, .25, SOLID, .03, seed=seed+1)*.6, body(118, .3, (1, 1.9), .05, .003)*.65*w)
+def glass(t0, d, g, lo=1500, hi=5200, n=7, seed=1):
+    """light sliding over polished steel: faint, slow-swelling, blurred"""
+    r = np.random.default_rng(seed); t = T(d); y = np.zeros((len(t), 2)); x = pink(d)
+    for f in np.exp(r.uniform(np.log(lo), np.log(hi), n)):
+        c = r.uniform(.25, .75)*d; e = np.exp(-((t-c)/(d*.2))**2)*np.sin(np.pi*t/d)**2; z = filt(x, 'band', (f*.988, f*1.012), 1); y += z/z.std()*e[:, None]*(1500/f)**.6
+    put(y*.1, t0, g, 0, .1, 1.)
+
+# ---------- the shot list, as in film.js ----------
+cuts = {}; c = 0.
+for name, d in (('edge', 2.4), ('crown', 1.6), ('seconds', 1.8), ('markers', 1.6), ('strap', 1.5), ('hero', 2.4), ('open', 3.6), ('descend', 2.8), ('winding', 1.7), ('click', 1.4), ('mainspring', 1.6), ('train', 2.2), ('mesh', 1.5), ('escapement', 3.2), ('balance', 1.7), ('movement', 2.), ('hands', 1.5), ('close', 2.9), ('final', 2.6)): cuts[name] = (c, c+d); c = round(c+d, 1)
+at = lambda n: cuts[n][0]; end = lambda n: cuts[n][1]
+t = T(LEN)
+
+# ---------- the room: very low, slowly moving air ----------
+lvl = np.interp(t, [0, 1.8, at('hero'), at('open')+.6, at('descend'), at('winding'), at('escapement'), at('escapement')+.3, end('escapement'), at('close'), 36.7, 36.95, 38.4, 40], [0, .8, .8, 1.25, 1.1, .75, .75, 1.35, .8, .9, 1.1, .7, .7, 0])
+put(filt(pink(LEN), 'low', 130)*(lvl*(1+.25*np.sin(TAU*.11*t)))[:, None], 0, .05, 0, 0, .1); put(filt(pink(LEN), 'band', (250, 1100), 1)*lvl[:, None], 0, .011, 0, 0, .3)
+
+# ---------- cuts: a soft low push under each new shot, a breath of air into the big ones ----------
+for i, (n, (a, b)) in enumerate(cuts.items()):
+    if n in ('edge', 'descend', 'close', 'final', 'open'): continue
+    big = n in ('hero', 'winding', 'escapement', 'movement'); put(sub(1.9 if big else 1.3, 58, 38), a, .5 if big else .3, 0, .05, .18); w = air(1.5 if big else 1.0, 140, 2600 if big else 1700, .62, 2.4)
+    put(pan_move(w, -.45*(-1)**i, .45*(-1)**i), a-(.93 if big else .62), .15 if big else .085, 0, .15, .45)
+
+# ---------- outside ----------
+put(sub(2.6, 50, 34, .12), .35, .42, 0, 0, .3); put(air(2.6, 150, 3200, .55, 2.2), .1, .1, 0, .1, .6); glass(.3, 2.3, .8, seed=1)
+glass(at('crown')-.1, 1.8, .55, 1900, 6000, seed=2); glass(at('markers')-.1, 1.9, .6, seed=3); glass(at('hero')+.1, 2.6, .7, 1100, 4200, seed=4); glass(at('movement'), 2.2, .7, seed=6)
+def ticks(a, b, g, h=.2, deep=0., r=.35):
+    for k in range(int(np.ceil(a*5-1e-6)), int(np.ceil(b*5-1e-6))): put(tick(k, deep), k*.2-.0085, g, .12*(-1)**k, r, h)
+ticks(at('seconds'), end('seconds'), .62, .16, .12); ticks(at('markers'), end('markers'), .3, .22); ticks(at('hero')+.2, end('hero'), .12, .5)
+x = T(1.3); lea = filt(pink(1.3), 'band', (300, 1900), 1)*(np.sin(np.pi*x/1.3)**2*(.55+.45*filt(rng.standard_normal(len(x)), 'low', 9)*16).clip(0, 1.4))[:, None]; put(lea, at('strap')+.1, .05, .1, .35, .1)   # hand over leather
+
+# ---------- opening: release, then weightless ----------
+a = at('open'); D = 3.6
+def layers(rev):   # moment each part starts (or finishes) moving, from the same formula as the picture
+    out = []
+    for i in range(37):
+        r = i/36; o = .2+r*.26; out.append((r, (o/.96+.02)*D+a if not rev else at('close')+.86*2.9*(1-o)))
+    return out
+put(air(1.1, 160, 2400, .9, 2.6), a-.55, .16, 0, .1, .4)
+put(clack(300, 1.3, 4), a+.12, .5, 0, .3, .35); put(sub(3.2, 72, 33, .02), a+.13, .95, 0, .05, .4)
+put(pan_move(air(2.2, 110, 1500, .4, 2.), -.2, .3), a+.1, .2, 0, .1, .5)
+for r, q in layers(False):
+    i = int(round(r*36)); put(clack(430+260*r+40*(i*7 % 5), .5, i), q, .17-.05*r, .6*np.sin(i*2.4), .3, .4)
+    if i % 4 == 0: put(pan_move(air(1.1, 220, 2200+90*i, .45, 2.), .7*np.sin(i), -.7*np.sin(i)), q-.1, .075, 0, .1, .5)
+glass(a+.9, 2.9, 1.1, 900, 4200, 9, seed=8); put(air(2.8, 90, 900, .5, 1.6), a+.8, .15, 0, 0, .4)
+
+# ---------- travelling down through the layers: each large part passes with a soft weight ----------
+a = at('descend')
+for i, (u, w) in enumerate(((.1, .9), (.3, .8), (.42, .5), (.55, .6), (.66, 1.), (.8, .6), (.93, 1.))):
+    q = a+u*2.8; s = (-1)**i; put(pan_move(air(.95, 90, 700+900*(1-w)+500, .5, 2.2), .75*s, -.75*s), q-.47, .2*w, 0, .1, .35); put(sub(.9, 54, 40, .05), q-.05, .22*w, 0, 0, .1)
+glass(a+.1, 2.6, .8, 1000, 3800, 8, seed=9)
+
+# ---------- winding: every ratchet tooth, clicked by a sprung steel pawl ----------
+def crossings(f, a, b, n=80000): u = np.linspace(a, b, n); v = np.floor(f(u)); return u[1:][np.diff(v) != 0]
+def ratchet(q, g, pan, k): put(add(clack(610, .55, k % 5), np.concatenate([np.zeros(int(.011*SR)), body(980, .12, METAL, .014, seed=k % 3)*.25])), q, g, pan, .35, .12)
+a = at('winding')
+for k, q in enumerate(crossings(lambda v: (.86+.09*ss(-.1, 1.05, (v-a)/1.7))*350, a+.02, end('winding')-.02)): ratchet(q, .34, -.12, k)
+x = T(1.7); put(filt(pink(1.7), 'band', (180, 800), 1)*np.sin(np.pi*x/1.7)[:, None]**.7, a, .035, 0, .2, .1)
+a = at('click')
+for k, q in enumerate(crossings(lambda v: (.7+.035*(v-a)/1.4)*350, a+.01, end('click')-.01)): ratchet(q, .62, .05, k); put(sub(.35, 90, 60, .004), q, .22)
+# mainspring: strip steel drawing tight, a slow deep creak under silk
+a = at('mainspring'); d = 1.6; x = T(d); u = x/d; f = 58+46*u**1.5; cr = np.tanh(2.2*np.sin(TAU*np.cumsum(f)/SR+1.6*np.sin(TAU*np.cumsum(f*.501)/SR)))*(.7+.3*np.sin(TAU*np.cumsum(5+9*u)/SR)); put(filt(cr, 'low', 520)*np.sin(np.pi*u)**.8, a, .17, 0, .3, .25)
+put(filt(pink(d), 'band', (900, 4200), 1)*(np.sin(np.pi*u)**1.4*(.6+.4*np.sin(TAU*np.cumsum(7+9*u)/SR)))[:, None], a, .028, 0, .2, .3)
+for k, q in enumerate(crossings(lambda v: ss(-.05, 1.05, (v-a)/1.6)*322, a+.02, end('mainspring')-.02)):
+    if k % 6 == 0: put(clack(700, .2, k % 4), q, .11, .25*np.sin(k), .35, .12)
+
+# ---------- gear train: soft interlocking pulses, slow wheel low, fast wheel high ----------
+a, b = at('train'), end('mesh')
+for t0, rate, f, g, pan in ((a, 3, 260, .26, .2), (a+.35, 6, 420, .15, -.3), (a+.8, 12, 700, .085, .35), (a+1.2, 24, 1050, .04, -.1)):
+    for k, q in enumerate(np.arange(t0, b-.02, 1/rate)): put(add(tap(1.6, 700, 3800)*.35, body(f, .14, SOLID, .02, seed=k % 4)*.6), q, g*(1.35 if q > at('mesh') else 1)*min(1, (q-t0)/.5+.2), pan, .4, .14)
+put(filt(pink(b-a), 'band', (160, 620), 1)*np.sin(np.pi*T(b-a)/(b-a))[:, None]**.6, a, .05, 0, .1, .15)
+
+# ---------- the tick, slowed down ----------
+a = at('escapement'); keys = ((0, -.4), (.5, -.06), (1.3, .055), (1.7, .945), (2.5, 1.055), (3.21, 1.7)); when = lambda v: a+np.interp(v, [k[1] for k in keys], [k[0] for k in keys])
+for n in (0, 1):
+    p, q = when(n-.034), when(n+.034); d = q-p; s = -.15 if n else .15
+    put(clack(210, .9, 2+n), p, .42, -s, .3, .5); put(body(196, 1.2, SOLID, .16, .004, 7), p, .1, -s, .1, .7)   # tooth lets go
+    x = T(d); put(filt(pink(d), 'band', (500, 2300), 1)*(np.sin(np.pi*x/d)**1.6*(.75+.25*np.sin(TAU*23*x)))[:, None], p, .05, 0, .2, .5)   # steel sliding on ruby
+    put(sub(2.6, 78, 34, .006, .5), q, .95, 0, .05, .4); put(clack(165, 1.5, 5+n), q, .85, s, .3, .55); put(body(131, 2.2, (1, 1.51, 2.27, 3.1, 4.3), .32, .003, 12+n), q, .15, s, .1, .9)   # and lands
+    put(air(1.1, 120, 1300, .3, 2.), q-.3, .1, 0, .1, .5)
+
+# ---------- balance: breathing at half speed ----------
+a = at('balance'); w = np.pi*2.5   # swings at half speed
+for k in range(5):
+    q = a+.4*k+.03
+    if q < end('balance')-.1: put(tick(k, .35), q, .62, .15*(-1)**k, .45, .3); put(pan_move(air(.42, 130, 1100, .5, 2.), -.7*(-1)**k, .7*(-1)**k), q, .17, 0, .1, .25)
+ticks(at('movement'), end('movement'), .3, .35)
+a = at('hands')
+for k in range(3): put(pan_move(air(.85, 150, 1700, .5, 2.), -.7*(-1)**k, .7*(-1)**k), a+.02+k*.4, .11, 0, .1, .35)
+for k, q in enumerate(np.arange(a+.05, end('hands')-.05, 1/14)): put(add(tap(1.4, 900, 4200)*.3, body(640, .1, SOLID, .015, seed=k % 4)*.4), q, .16, .2*np.sin(k), .4, .15)
+
+# ---------- closing: parts settle home, then one heavy, perfect lock ----------
+a = at('close'); lock = a+.86*2.9*.775; strap = a+.86*2.9*.95   # the crystal closes the case, then the strap slides home
+put(sub(2., 40, 52, .5), a, .3, 0, 0, .2); d = lock-a; put(air(d, 90, 2600, .97, 2.6), a-.02, .27, 0, .1, .35)
+for r, q in layers(True):
+    i = int(round(r*36)); put(clack(360+300*(1-r)+30*(i*5 % 7), .5+.5*(1-r), i+3), min(q, lock-.05), .15+.17*(1-r), .5*np.sin(i*2.4), .32, .2)
+for z in (dry, room, hall): i, j = int((lock-.09)*SR), int(lock*SR); z[i:j] *= np.linspace(1, .15, j-i)[:, None]
+put(add(clack(190, 1.8, 2), np.concatenate([np.zeros(int(.034*SR)), clack(255, 1.2, 6)*.7])), lock, 1.05, 0, .35, .55); put(sub(3.4, 88, 32, .005, .55), lock, 1.25, 0, .06, .45); put(body(147, 2.6, (1, 1.5, 2.26, 3.03, 4.2), .4, .003, 21), lock, .12, 0, .1, 1.); put(air(1.8, 110, 1900, .06, 1.6), lock-.02, .2, 0, .1, .6)
+put(clack(230, 1.1, 8), strap, .4, 0, .35, .4); put(sub(1.2, 60, 38, .01), strap, .35, 0, 0, .2)
+glass(at('final')-.1, 2.6, .6, 1100, 4000, seed=14)
+for k in range(int(at('final')*5)+1, 199): put(tick(k, .15), k*.2-.0085, .5*(1-.55*ss(38.6, 39.8, k*.2)), .1*(-1)**k, .4, .4)
+put(sub(1.4, 48, 34, .06), 39.15, .3, 0, 0, .3)   # lamps off
+
+# ---------- spaces: highs fade faster than lows, as in a real hall ----------
+def space(d, pre, bands, early=0):
+    n = int(d*SR); x = np.arange(n)/SR; ir = np.zeros((n, 2))
+    for lo, hi, rt, g in bands: ir += filt(rng.standard_normal((n, 2)), 'band', (lo, hi), 1)*(np.exp(-6.9*x/rt)*g)[:, None]
+    ir *= (1-np.exp(-x/(pre*.6+.002)))[:, None]; ir = np.vstack([np.zeros((int(pre*SR), 2)), ir]); ir /= np.sqrt((ir**2).sum(0))
+    for _ in range(early): ir[int(rng.uniform(.003, .03)*SR), rng.integers(2)] += rng.uniform(.1, .3)*rng.choice([-1, 1])
+    return ir
+mix = dry.copy()
+for bus, ir, g in ((room, space(.6, .003, ((150, 600, .45, 1), (600, 2500, .32, .9), (2500, 8000, .18, .5)), 10), .85), (hall, space(5., .03, ((70, 250, 3.2, .7), (250, 900, 3.6, 1), (900, 2800, 2.5, .8), (2800, 7000, 1.2, .35))), .8)):
+    bus = filt(bus, 'high', 90)
+    for q in (0, 1): mix[:, q] += fftconvolve(bus[:, q], ir[:, q])[:len(mix)]*g
+mix = mix[:N]
+# ---------- master: warm, no harsh top, room to breathe ----------
+mix = filt(mix, 'high', 28); top = mix-filt(mix, 'low', 6500, 1); mix = mix-.25*top; mud = filt(mix, 'band', (220, 420), 1); mix = mix-.18*mud
+lo = filt(mix, 'low', 120, 1); m = lo.mean(1, keepdims=True); mix = mix-lo+.68*m   # keep the bass in the middle
+e = np.sqrt(np.maximum(sosfiltfilt(butter(1, 5, 'low', fs=SR, output='sos'), (mix**2).mean(1)), 1e-9)); mix *= ((.1/np.maximum(e, .012)).clip(.55, 3.)**.33)[:, None]
+mix *= float(sys.argv[2] if len(sys.argv) > 2 else 1.); mix = np.tanh(mix*.8)/.8
+g = np.minimum(1, .8/np.maximum(np.abs(mix).max(1), 1e-6)); mix *= uniform_filter1d(minimum_filter1d(g, 720), 720)[:, None]; mix *= (1-ss(39.5, 40, t))[:, None]
+wavfile.write(sys.argv[1], SR, (np.clip(mix, -1, 1)*32767).astype(np.int16)); a = at('escapement'); print('lock', round(lock, 3), 'strap', round(strap, 3), 'land', round(when(.034), 3), round(when(1.034), 3), 'peak', np.abs(mix).max().round(3))
