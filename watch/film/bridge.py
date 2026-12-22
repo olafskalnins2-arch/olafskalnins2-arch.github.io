@@ -1,0 +1,24 @@
+"""Joins the closing shot to the last one in the 20 second cut without a jump: 25 new frames between film frames 1106 and 1165, in which the camera and the light run on smoothly.
+python bridge.py <export dir> <new dir>   -> frames 2..26 are the bridge, 0-1 and 27-28 its neighbours; then trace.py and grade.py"""
+import sys, os, json, numpy as np
+src, dst = map(os.path.abspath, sys.argv[1:3]); os.makedirs(dst, exist_ok=True); A, B, N = 1106, 1165, 26
+M = json.load(open(f'{src}/meta.json')); F, names = M['frames'], M['nodes']; n = len(names); C = np.fromfile(f'{src}/cams.bin', 'f4').reshape(-1, 2, 16).astype(float); X = np.memmap(f'{src}/mats.bin', 'f4', 'r').reshape(-1, 2, n, 16)
+herm = lambda u, a, b, da, db: (2*u**3-3*u*u+1)*a+(u**3-2*u*u+u)*N*da+(3*u*u-2*u**3)*b+(u**3-u*u)*N*db   # value and speed match on both sides
+def sph(f): m = C[f, 0]; b, p, d = m[8:11], m[12:15], F[f]['d']; return np.array([np.arctan2(b[0], b[2]), np.arcsin(b[1]), d, *(p-b*d)])
+def cam(q):
+    b = np.array([np.sin(q[0])*np.cos(q[1]), np.sin(q[1]), np.cos(q[0])*np.cos(q[1])]); r = np.cross((0, 1, 0), b); r /= np.linalg.norm(r); m = np.eye(4); m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = r, np.cross(b, r), b, q[3:]+b*q[2]; return m.T.ravel()
+print('camera check', np.abs(cam(sph(A))-C[A, 0]).max().round(4), np.abs(cam(sph(B))-C[B, 0]).max().round(4))
+fr, cs, ms = [], [], []
+for i in range(29):
+    k = i-1; s = A+k if k <= 0 else B+k-N if k >= N else None
+    if s is not None: q = dict(F[s]); c = C[s, 0]; m = np.array(X[s, 0]); g = 1. if s > 1121 else .9
+    else:
+        u = k/N; h = lambda f: herm(u, f(A), f(B), f(A)-f(A-1), f(B+1)-f(B)); q = dict(F[A]); v = h(sph); c = cam(v); o = min(A+k, 1121); m = np.array(X[o, 0]); g = .9+.1*u*u*(3-2*u); w = int(round(A+(B-A)*u))
+        for x in ('Minute hand', 'Hour hand', 'Small seconds hand'): j = names.index(x); m[j] = X[w, 0, j]
+        for x in ('env', 'ei', 'sun', 'glow', 'fade'): q[x] = float(h(lambda f: F[f][x]))
+        z = h(lambda f: np.array(F[f]['sd'], float)); q['sd'] = (z/np.linalg.norm(z)).tolist(); q['d'] = float(v[2])
+    q['shot'] = 'close'; q['ex'] = F[A]['ex']*g/.9; fr.append(q); cs += [c, c]; ms += [m, m]
+for f in os.listdir(src):
+    if f not in ('meta.json', 'mats.bin', 'cams.bin') and not os.path.lexists(f'{dst}/{f}'): os.symlink(f'{src}/{f}', f'{dst}/{f}')
+M['frames'] = fr; json.dump(M, open(f'{dst}/meta.json', 'w')); np.array(cs, 'f4').tofile(f'{dst}/cams.bin'); np.array(ms, 'f4').tofile(f'{dst}/mats.bin')
+P = np.array(cs)[::2, 12]; print('camera x', P.round(1).tolist()); print('env', [round(q['env'], 2) for q in fr]); print('sun', [round(q['sun'], 2) for q in fr], 'ei', [round(q['ei'], 2) for q in fr]); print('strap', [round(float(x[names.index('Strap, hole side'), 13]), 2) for x in ms[::2]][:9])
