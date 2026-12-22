@@ -16,14 +16,14 @@ shader metal(vector lo = 0, vector ln = 0, int mode = 1, float rough = .25, floa
   vector d = up > .5 ? vector(dx, dy, 0) : vector(0, 0, 1);
   float a = up > .5 ? cd : p[2], b = up > .5 ? al : atan2(p[1], p[0]) * 3;
   float px = max(length(Dx(P)), length(Dy(P)));
-  float marks = (vn(a * 9, b * .35) - .5) * .22 * fine(9, px) + (vn(a * 26, b * .5) - .5) * .5 * fine(26, px) + (vn(a * 60, b * .8) - .5) * .8 * fine(60, px) + (vn(a * 130, b * 1.2) - .5) * fine(130, px);
+  float marks = (vn(a * 9, b * .35) - .5) * .05 * fine(9, px) + (vn(a * 26, b * .5) - .5) * .3 * fine(26, px) + (vn(a * 60, b * .8) - .5) * .65 * fine(60, px) + (vn(a * 130, b * 1.2) - .5) * .95 * fine(130, px);   // factory new: only fine, even tool marks
   float hair = 0; for (int i = 0; i < 3; i++) { float t = i * 1.9 + .6, qx = (p[0] + p[2] * .7) * cos(t) - (p[1] + p[2] * .7) * sin(t), qy = (p[0] + p[2] * .7) * sin(t) + (p[1] + p[2] * .7) * cos(t); hair += smoothstep(.84, .9, (float)noise("noise", qx * 11 + vn(qx * .3, qy * .3) * .7, qy * .3 + i * 17)); }
-  hair *= .28 * fine(11, px);
+  hair *= .02 * fine(11, px);
   float s = vn(p[0] * 1.1 + p[2], p[1] * 1.1) * .6 + vn(p[0] * 4.3, p[1] * 4.3 + p[2] * 2) * .4, spot = smoothstep(.55, .9, vn(p[0] * .55 + 3, p[1] * .55) * .6 + vn(p[0] * 2.7, p[1] * 2.7) * .4);
   Color = base * tint * mix(shade * (1 + marks * cutm), 1, edge) * (1 + hair * .08 * (1 - edge));
-  Rough = mix(clamp(rough * (1 + (s - .5) * .05 + (marks + hair * .5) * .4 + spot * .04), .04, 1), .07, edge);
+  Rough = mix(clamp(rough * (1 + (s - .5) * .02 + (marks + hair * .5) * .4 + spot * .0), .02, 1), .045, edge);
   // directions from the part's axis to the part's place in the watch: lo and P are both affine, so their gradients give the frame
   vector T0 = transform("object", "world", d); Tangent = normalize(T0 - N * dot(T0, N) + 1e-5 * dPdu); Aniso = aniso * (1 - edge);
   vector across = mode == 2 ? transform("object", "world", vector(.9439, .3304, 0)) : T0;
-  Normal = normalize(N + normalize(across) * tilt * up * (1 - edge) + normalize(T0) * (marks + hair * .5) * amp * 1.6 * (1 - edge));
+  Normal = normalize(N + normalize(across) * tilt * up * (1 - edge) + normalize(T0) * (marks + hair * .5) * amp * 1.1 * (1 - edge));
 }

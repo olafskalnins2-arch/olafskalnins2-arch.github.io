@@ -4,6 +4,7 @@ import bpy, sys, os, glob, json, math, time, numpy as np
 from mathutils import Matrix, Vector
 sys.path += [os.path.dirname(p) for p in glob.glob(bpy.utils.resource_path('LOCAL')+'/python/**/site-packages/oslquery*', recursive=True)]  # oslquery ships inside Blender, in a different folder on each system
 import cycles.osl
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from rig import Rig
 ex, out, a, b = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); step = int(sys.argv[5]) if len(sys.argv) > 5 else 1
 W = int(os.environ.get('W', 720)); SPP = int(os.environ.get('SPP', 6)); here = os.path.dirname(os.path.abspath(__file__)); os.makedirs(out, exist_ok=True)
 meta = json.load(open(f'{ex}/meta.json')); F = meta['frames']; nn = len(meta['nodes']); mats = np.fromfile(f'{ex}/mats.bin', 'f4').reshape(len(F), 2, nn, 4, 4).transpose(0, 1, 2, 4, 3); cams = np.fromfile(f'{ex}/cams.bin', 'f4').reshape(len(F), 2, 4, 4).transpose(0, 1, 3, 2)
@@ -15,11 +16,11 @@ if os.environ.get('DEVICE') == 'GPU':   # the metal is an OSL shader, which on a
     cy.device = 'GPU'; cy.denoising_use_gpu = True; print('GPU', gpu[0].name, flush=True)
 else: cy.device = 'CPU'
 cy.samples = SPP; cy.use_adaptive_sampling = True; cy.adaptive_threshold = float(os.environ.get('NOISE', .1)); cy.adaptive_min_samples = int(os.environ.get('MIN', 4)); cy.denoising_quality = os.environ.get('DQ', 'BALANCED'); cy.use_denoising = True; cy.denoiser = 'OPENIMAGEDENOISE'; cy.denoising_input_passes = 'RGB_ALBEDO_NORMAL'; cy.denoising_prefilter = os.environ.get('PF', 'FAST'); cy.shading_system = True
-cy.max_bounces = int(os.environ.get('B', 5)); cy.diffuse_bounces = 2; cy.glossy_bounces = 5; cy.transmission_bounces = 8; cy.transparent_max_bounces = 12; cy.caustics_reflective = False; cy.caustics_refractive = False; cy.sample_clamp_indirect = 4; cy.blur_glossy = .3
+cy.max_bounces = int(os.environ.get('B', 8)); cy.diffuse_bounces = 2; cy.glossy_bounces = 8; cy.transmission_bounces = 8; cy.transparent_max_bounces = 12; cy.caustics_reflective = False; cy.caustics_refractive = False; cy.sample_clamp_indirect = 12; cy.blur_glossy = .05
 r = sc.render; r.resolution_x, r.resolution_y = W, W*16//9; r.film_transparent = True; r.use_persistent_data = True; r.use_motion_blur = True; r.motion_blur_shutter = .5; r.threads_mode = 'FIXED'; r.threads = int(os.environ.get('THREADS', 4)); r.image_settings.file_format = 'OPEN_EXR'; r.image_settings.color_depth = '16'; r.image_settings.exr_codec = 'DWAA'; r.image_settings.color_mode = 'RGBA'; sc.view_settings.view_transform = 'Raw'
 # ---------- materials ----------
 def lin(h): return tuple((((h >> s & 255)/255+.055)/1.055)**2.4 if (h >> s & 255) > 10 else (h >> s & 255)/255/12.92 for s in (16, 8, 0))
-METAL = dict(brass=(1, .62, .24, .01, .3, 0xe3b968), gilt=(1, .45, .22, .006, .16, 0xe2b184), balance=(1, .45, .17, .005, .14, 0xe4b98a), steel=(1, .55, .2, .006, .2, 0xc9cdd0), dark=(5, .5, .26, .008, .25, 0x80888d), case=(1, .1, .08, .001, .04, 0xd3d6d8), lug=(5, .2, .1, .002, .06, 0xd3d6d8), brushed=(1, .7, .28, .012, .3, 0xc3c7ca), bridge=(2, .6, .25, .01, .36, 0xdad6cf), plate=(3, .45, .27, .011, .4, 0xd6d1c6), blue=(1, .3, .13, .003, .14, 0x3a62b4), dial=(4, .8, .33, .006, .16, 0xffffff), sub=(1, .8, .33, .016, .3, 0xffffff), spring=(1, .3, .24, .004, .08, 0xaab4c0), hair=(1, .2, .16, .002, .05, 0x5f86d0), satin=(5, .3, .2, .002, .05, 0xeceef0))
+METAL = dict(brass=(1, .62, .24, .01, .3, 0xe3b968), gilt=(1, .45, .22, .006, .16, 0xe2b184), balance=(1, .45, .17, .005, .14, 0xe4b98a), steel=(1, .55, .2, .006, .2, 0xc9cdd0), dark=(5, .5, .26, .008, .25, 0x80888d), case=(1, .1, .035, .0006, .03, 0xd3d6d8), lug=(5, .6, .23, .008, .2, 0xcfd2d5), brushed=(1, .7, .28, .012, .3, 0xc3c7ca), bridge=(2, .6, .25, .01, .36, 0xdad6cf), plate=(3, .45, .27, .011, .4, 0xd6d1c6), blue=(1, .3, .09, .003, .14, 0x3a62b4), dial=(4, .8, .33, .006, .16, 0xffffff), sub=(1, .8, .33, .016, .3, 0xffffff), spring=(1, .3, .24, .004, .08, 0xaab4c0), hair=(1, .2, .16, .002, .05, 0x5f86d0), satin=(5, .3, .2, .002, .05, 0xeceef0))
 text = bpy.data.texts.load(f'{here}/metal.osl'); MAT = {}
 def new(name):
     m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); o = t.nodes.new('ShaderNodeOutputMaterial'); MAT[name] = m; return m, t, o
@@ -40,8 +41,19 @@ def plain(name, col, rough, **kw):
     t.links.new(p.outputs[0], o.inputs[0]); return t, p
 plain('ruby', 0xf01848, .02, Transmission_Weight=1, IOR=1.76); plain('rubber', 0x151719, .6); plain('slot', 0x101318, .6); plain('thread', 0xb5aea2, .8, Sheen_Weight=.4)
 t, p = plain('leather', 0x222222, .46); c = img(t, 'hide.png'); mx = t.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = 1; mx.inputs[7].default_value = (.16, .15, .15, 1); t.links.new(c.outputs[0], mx.inputs[6]); t.links.new(mx.outputs[2], p.inputs['Base Color']); bp = t.nodes.new('ShaderNodeBump'); bp.inputs['Distance'].default_value = .055; bp.inputs['Strength'].default_value = .8; t.links.new(img(t, 'bump.png', False).outputs[0], bp.inputs['Height']); t.links.new(bp.outputs[0], p.inputs['Normal'])
-m, t, o = new('glass'); mx = t.nodes.new('ShaderNodeMixShader'); fr = t.nodes.new('ShaderNodeFresnel'); fr.inputs[0].default_value = 1.33; tr = t.nodes.new('ShaderNodeBsdfTransparent'); gl = t.nodes.new('ShaderNodeBsdfGlossy'); gl.inputs['Roughness'].default_value = .01; t.links.new(fr.outputs[0], mx.inputs[0]); t.links.new(tr.outputs[0], mx.inputs[1]); t.links.new(gl.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], o.inputs[0])   # coated sapphire
+m, t, o = new('glass'); mx = t.nodes.new('ShaderNodeMixShader'); fr = t.nodes.new('ShaderNodeFresnel'); fr.inputs[0].default_value = 1.33; tr = t.nodes.new('ShaderNodeBsdfTransparent'); gl = t.nodes.new('ShaderNodeBsdfGlossy'); gl.inputs['Roughness'].default_value = .01; ge = t.nodes.new('ShaderNodeNewGeometry'); mu = t.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY_ADD'; mu.inputs[1].default_value = -1; mu.inputs[2].default_value = 1; t.links.new(ge.outputs['Backfacing'], mu.inputs[0]); m2 = t.nodes.new('ShaderNodeMath'); m2.operation = 'MULTIPLY'; t.links.new(fr.outputs[0], m2.inputs[0]); t.links.new(mu.outputs[0], m2.inputs[1]); t.links.new(m2.outputs[0], mx.inputs[0]);   # only the outside reflects: from within, Fresnel would turn it into a mirror at a slant
+t.links.new(tr.outputs[0], mx.inputs[1]); t.links.new(gl.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], o.inputs[0])   # coated sapphire
 MAT['roller'] = MAT['steel']
+sew = object.__new__(Rig); sew.unit = 1.; sew.mats = MAT; sew.sc = sc; sew.leather('hide', 0x4a3026, grain=.46, depth=.02, rough=.42); sew.thread('linen', 0xcfc4b0); sew.leather('edge', 0x2a1912, grain=.16, depth=.012, rough=.3, worn=.2)
+def strap(o, P, sy, L):
+    # real sewing: twisted three-strand thread in a pressed groove, down through needle holes. The path follows the bend of the strap (see half() in watch.js)
+    import bmesh; b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-4); bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(o.data); b.free(); o.data.materials.clear(); o.data.materials.append(MAT['hide']); o.data.materials.append(MAT['edge'])
+    w = lambda v: 9.9*(1-.16*min(1, v/45)); h = lambda v: .95-.4*min(1, v/22); mid = []
+    for x in (-1, 1):
+        path = []
+        for v in np.arange(3.2, L-8, .5): a = v/33; path.append((x*w(v)*.85, sy*(24.05+33*math.sin(a))+sy*math.sin(a)*h(v), -5.2-33*(1-math.cos(a))+math.cos(a)*h(v)))
+        sew.stitch(f'seam{sy}{x}', o, path, 'linen', length=2.05, gap=.62, thread=.46, slant=8, seed=int(3+x+2*sy))
+    me = o.data; n = np.empty(len(me.polygons)*3, 'f4'); me.polygons.foreach_get('normal', n); c = np.empty(len(n), 'f4'); me.polygons.foreach_get('center', c); n, c = n.reshape(-1, 3), c.reshape(-1, 3); v = np.arcsin(np.clip((np.abs(c[:, 1])-24.05)/33, 0, 1))*33; W = 9.9*(1-.16*np.minimum(1, v/45)); me.polygons.foreach_set('material_index', ((np.abs(n[:, 0]) > .8) & (np.abs(c[:, 0]) > W*.93)).astype('i4')); me.update()
 # ---------- geometry ----------
 def mesh(name, pos, nor, lo, ln, uv, tri=None):
     ix = (np.arange(len(pos)) if tri is None else tri).reshape(-1, 3).astype('i4').copy(); q = pos[ix]; bad = (np.cross(q[:, 1]-q[:, 0], q[:, 2]-q[:, 0])*nor[ix].sum(1)).sum(1) < 0; ix[bad] = ix[bad][:, ::-1]; ix = ix.ravel()   # faces must agree with their normals, or they trace black
@@ -53,6 +65,7 @@ nodes = []; kids = [[] for _ in range(nn)]
 for i in range(nn): e = bpy.data.objects.new(f'n{i}', None); e.rotation_mode = 'QUATERNION'; sc.collection.objects.link(e); nodes.append(e)
 ribs = []; rk = 0
 for g in meta['groups']:
+    if g['mat'] == 'thread': continue
     d = np.fromfile(f"{ex}/{g['f']}", 'f4'); n = g['n']; P, Q, L, M = (d[i*3*n:(i+1)*3*n].reshape(n, 3) for i in range(4)); U = d[12*n:].reshape(n, 2)
     if g['rib']: ri = np.fromfile(f'{ex}/ri{rk}.bin', 'u4'); o = bpy.data.objects.new('rib', bpy.data.meshes.new('rib')); ribs.append((o, ri, np.array(meta['ribbons'][rk]['m']).reshape(4, 4).T, g, {})); rk += 1
     else:
@@ -61,6 +74,7 @@ for g in meta['groups']:
             far = np.repeat(np.hypot(P[:, 0], P[:, 1]).reshape(-1, 3).min(1) > 2.4, 3); cut = [(m, t) for m, t in ((far, 'balance'), (~far, g['mat'])) if m.any()]
         for m, tag in cut[1:]+cut[:1] if len(cut) > 1 else cut:
             me = mesh(g['f'], P[m], Q[m], L[m], M[m], U[m]); me.materials.append(MAT[g['mat']]); o = bpy.data.objects.new(g['f'], me); sc.collection.objects.link(o); o.parent = nodes[g['node']]; kids[g['node']].append((o, tag))
+            if g['mat'] == 'leather': side = meta['nodes'][g['node']] == 'Strap, buckle side'; strap(o, P, 1 if side else -1, 44 if side else 72); kids[g['node']] += [(k, 'thread') for k in o.children]
         continue
     sc.collection.objects.link(o); o.parent = nodes[g['node']]; kids[g['node']].append((o, g['mat']))
 def ribbon(k, f):
@@ -70,13 +84,15 @@ def ribbon(k, f):
 # ---------- light: the studio soft boxes, seen from every direction ----------
 RIMS = [(-9, 2, -5, 1.6, 13, 17, 0xe4eeff, 1), (9, 3, -4, 1.2, 13, 12, 0xffeedd, 1)]; TOP = [(0, 10, 1.5, 11, 4.5, 6.5, 0xffffff, 1), (-7.5, 4, 6, 3.4, 10, 4.6, 0xfff5ea, 1)]; FILL = [(8, 1, 6, 4, 9, 2.1, 0xe6f0ff, 1), (0, -9, 4, 10, 4, .9, 0xffdcc4, 1), (1, 5, 10, 5, 2.6, 1.5, 0xffffff, 1)]
 ROOM = [(-4, 9, -5, .5, 7, 2.2, 0xffffff, .5), (4.5, 9, -3, .4, 6, 1.6, 0xffffff, .5), (-9, -2, 2, 2, 2, .7, 0xffe2c8, .9), (9, -4, 1, 2.5, 1.2, .6, 0xdfeaff, .9), (-6, 7, 5, .35, 5, 2.4, 0xffffff, .4), (6, 6, 7, 3, .4, 1.3, 0xffffff, .5), (0, 0, -10, 9, 1.2, .5, 0xe8f0ff, 1)]; FRONT = [(-3.2, 2.6, 9, 3.4, 5, 3.4, 0xffffff, 1), (4.5, -2, 9, 1.6, 6, 1.6, 0xe8f0ff, 1)]
-def studio(boxes, w=1024):
-    h = w//2; u = (np.arange(w)+.5)/w; v = (np.arange(h)+.5)/h; ph = -(u-.5)*2*np.pi; th = (v-.5)*np.pi; ph, th = np.meshgrid(ph, th); D = np.stack([np.cos(th)*np.cos(ph), np.cos(th)*np.sin(ph), np.sin(th)], -1); I = np.ones((h, w, 4), 'f4')*np.array([.005, .006, .007, 1], 'f4')
+def studio(boxes, w=4096):
+    # photographers' soft boxes: a clean edge, brightest where the lamp sits behind the cloth, falling off towards the corners. Polished metal shows all of it
+    h = w//2; ph = (-((np.arange(w)+.5)/w-.5)*2*np.pi).astype('f4'); th = (((np.arange(h)+.5)/h-.5)*np.pi).astype('f4'); ph, th = np.meshgrid(ph, th); D = np.stack([np.cos(th)*np.cos(ph), np.cos(th)*np.sin(ph), np.sin(th)], -1); I = np.ones((h, w, 4), 'f4')*np.array([.005, .006, .007, 1], 'f4')
     for x, y, z, bw, bh, k, c, s in boxes:
-        C = np.array([x, y, z], float); nz = C/np.linalg.norm(C); up = np.array([0, 1., 0]); ax = np.cross(up, nz); ax /= np.linalg.norm(ax); ay = np.cross(nz, ax); den = D@nz; tt = np.where(den > 1e-4, (C@nz)/np.maximum(den, 1e-4), 0); H = D*tt[..., None]-C; e = lambda q: 1-np.clip((np.abs(q)-(1-s))/s, 0, 1)**2*(3-2*np.clip((np.abs(q)-(1-s))/s, 0, 1)); m = np.where(den > 1e-4, np.where(np.abs(H@ax*2/bw) < 1, e(H@ax*2/bw), 0)*np.where(np.abs(H@ay*2/bh) < 1, e(H@ay*2/bh), 0), 0); I[..., :3] += (m*k)[..., None]*np.array(lin(c))
+        C = np.array([x, y, z], 'f4'); nz = C/np.linalg.norm(C); up = np.array([0, 1., 0], 'f4'); ax = np.cross(up, nz); ax /= np.linalg.norm(ax); ay = np.cross(nz, ax); den = D@nz; m = den > 1e-3; H = D[m]*((C@nz)/den[m])[:, None]-C; X, Y = np.abs(H@ax*2/bw), np.abs(H@ay*2/bh); short = min(bw, bh); soft = lambda q, side: (lambda t: 1-t*t*(3-2*t))(np.clip((q-(1-e))/e, 0, 1)) if (e := min(.5, .16*short/side+.03)) else 0
+        I[m, :3] += (k*(.62 if s > .7 else 1)*soft(X, bw)*soft(Y, bh)*(.3+.95*np.exp(-1.1*(X*X+Y*Y))))[:, None]*np.array(lin(c), 'f4')
     im = bpy.data.images.new('env', w, h, float_buffer=True, alpha=False); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(I.ravel()); im.pack(); return im
 ENV = [studio(RIMS), studio(RIMS+TOP+ROOM), studio(RIMS+TOP+FILL+ROOM), studio(RIMS+TOP+FILL+ROOM+FRONT)]
-wd = bpy.data.worlds.new('w'); sc.world = wd; wd.use_nodes = True; t = wd.node_tree; bg = t.nodes['Background']; en = t.nodes.new('ShaderNodeTexEnvironment'); en.image = ENV[0]; tc = t.nodes.new('ShaderNodeTexCoord'); mp = t.nodes.new('ShaderNodeMapping'); t.links.new(tc.outputs['Generated'], mp.inputs[0]); t.links.new(mp.outputs[0], en.inputs[0]); t.links.new(en.outputs[0], bg.inputs[0]); wd.cycles.sampling_method = 'MANUAL'; wd.cycles.sample_map_resolution = 512
+wd = bpy.data.worlds.new('w'); sc.world = wd; wd.use_nodes = True; t = wd.node_tree; bg = t.nodes['Background']; en = t.nodes.new('ShaderNodeTexEnvironment'); en.image = ENV[0]; tc = t.nodes.new('ShaderNodeTexCoord'); mp = t.nodes.new('ShaderNodeMapping'); t.links.new(tc.outputs['Generated'], mp.inputs[0]); t.links.new(mp.outputs[0], en.inputs[0]); t.links.new(en.outputs[0], bg.inputs[0]); wd.cycles.sampling_method = 'MANUAL'; wd.cycles.sample_map_resolution = 2048
 sl = bpy.data.lights.new('key', 'SUN'); sl.angle = math.radians(7); so = bpy.data.objects.new('key', sl); so.rotation_mode = 'QUATERNION'; sc.collection.objects.link(so); KEY = float(os.environ.get('KEY', 1.6))
 cd = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cd); co.rotation_mode = 'QUATERNION'; sc.collection.objects.link(co); sc.camera = co; cd.sensor_fit = 'VERTICAL'; cd.sensor_height = 36; cd.lens = 18/math.tan(math.radians(13)); cd.dof.use_dof = True; cd.dof.aperture_blades = 9; cd.dof.aperture_rotation = .2; cd.clip_end = 5000
 # ---------- movement: two keys per object, shutter open and shutter close ----------
