@@ -27,19 +27,20 @@ scene.add(sun, rim);
 const root = new T.Group(); scene.add(root);
 
 // ---------- textures ----------
-function canvas(n, draw) { const c = document.createElement('canvas'); c.width = c.height = n; const paintIt = () => { const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); draw(g, n); }; paintIt(); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; t.colorSpace = T.SRGBColorSpace; t.redraw = () => { paintIt(); t.needsUpdate = true; }; return t; }
+function canvas(n, draw) { const c = document.createElement('canvas'); const f = window.FILM ? 2 : 1; c.width = c.height = n * f; const paintIt = () => { const g = c.getContext('2d'); g.setTransform(f, 0, 0, f, 0, 0); draw(g, n); }; paintIt(); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; t.colorSpace = T.SRGBColorSpace; t.redraw = () => { paintIt(); t.needsUpdate = true; }; return t; }
 const geneva = canvas(256, (g, n) => { const l = g.createLinearGradient(0, 0, n, 0); l.addColorStop(0, '#8f8f8f'); l.addColorStop(.06, '#fff'); l.addColorStop(.55, '#d2d2d2'); l.addColorStop(1, '#a4a4a4'); g.fillStyle = l; g.fillRect(0, 0, n, n); g.globalAlpha = .07; for (let i = 0; i < 60; i++) { g.beginPath(); g.strokeStyle = i % 2 ? '#000' : '#fff'; g.arc(-n, Math.random() * n * 2 - n / 2, n * 1.6, -.6, .6); g.stroke(); } });
 geneva.repeat.set(1 / 2.2, 1 / 2.2); geneva.rotation = .35;
 const perlage = canvas(256, (g, n) => { g.fillStyle = '#ccc'; g.fillRect(0, 0, n, n); const q = n / 4; for (let y = -1; y < 5; y++) for (let x = -1; x < 5; x++) { const X = x * q + q / 2, Y = y * q + q / 2, c = g.createConicGradient(.6, X, Y); [0, .25, .5, .75, 1].forEach((s, i) => c.addColorStop(s, i % 2 ? '#a2a2a2' : '#f4f4f4')); g.fillStyle = c; g.beginPath(); g.arc(X, Y, q * .66, 0, TAU); g.fill(); } });
 perlage.repeat.set(1 / 5, 1 / 5);
-const dialTex = canvas(2048, (g, n) => { const k = n / 36, c = n / 2; g.fillStyle = '#e39a80'; g.fillRect(0, 0, n, n);
+const inkC = window.FILM ? '#c9ced1' : '#38211c'; // the film uses a charcoal dial
+const dialTex = canvas(2048, (g, n) => { const k = n / 36, c = n / 2; g.fillStyle = window.FILM ? '#2b2d30' : '#e39a80'; g.fillRect(0, 0, n, n);
   const cg = g.createConicGradient(0, c, c); for (let i = 0; i <= 8; i++) cg.addColorStop(i / 8, i % 2 ? 'rgba(255,225,205,.35)' : 'rgba(120,40,20,.13)'); g.fillStyle = cg; g.fillRect(0, 0, n, n);
-  g.translate(c, c); g.strokeStyle = g.fillStyle = '#38211c'; g.lineWidth = 3; for (const r of [16.6, 15.8]) { g.beginPath(); g.arc(0, 0, r * k, 0, TAU); g.stroke(); }
+  g.translate(c, c); g.strokeStyle = g.fillStyle = inkC; g.lineWidth = 3; for (const r of [16.6, 15.8]) { g.beginPath(); g.arc(0, 0, r * k, 0, TAU); g.stroke(); }
   for (let i = 0; i < 300; i++) { g.save(); g.rotate(i * TAU / 300); g.lineWidth = i % 5 ? 2 : i % 25 ? 5 : 11; g.beginPath(); g.moveTo(0, -15.8 * k); g.lineTo(0, -(i % 5 ? 16.2 : 16.6) * k); g.stroke(); g.restore(); }
-  g.textAlign = 'center'; g.font = `500 ${1.25 * k}px Jost,Futura,sans-serif`; g.fillText('Hand wound', 0, -6.6 * k); g.font = `400 ${.85 * k}px Jost,Futura,sans-serif`; g.fillText('17 jewels', 0, -5.3 * k); });
+  if (window.FILM) return; g.textAlign = 'center'; g.font = `500 ${1.25 * k}px Jost,Futura,sans-serif`; g.fillText('Hand wound', 0, -6.6 * k); g.font = `400 ${.85 * k}px Jost,Futura,sans-serif`; g.fillText('17 jewels', 0, -5.3 * k); });
 dialTex.repeat.set(1 / 36, 1 / 36); dialTex.offset.set(.5, .5);
-const subTex = canvas(1024, (g, n) => { const k = n / 10, c = n / 2; g.fillStyle = '#d98c72'; g.fillRect(0, 0, n, n); g.translate(c, c); g.strokeStyle = 'rgba(70,25,15,.22)'; g.lineWidth = 1.5; for (let r = .3; r < 3.4; r += .09) { g.beginPath(); g.arc(0, 0, r * k, 0, TAU); g.stroke(); }
-  g.strokeStyle = g.fillStyle = '#38211c'; for (let i = 0; i < 60; i++) { g.save(); g.rotate(i * TAU / 60); g.lineWidth = i % 5 ? 3 : 8; g.beginPath(); g.moveTo(0, -4.6 * k); g.lineTo(0, -(i % 5 ? 4.25 : 4) * k); g.stroke(); g.restore(); }
+const subTex = canvas(1024, (g, n) => { const k = n / 10, c = n / 2; g.fillStyle = window.FILM ? '#222427' : '#d98c72'; g.fillRect(0, 0, n, n); g.translate(c, c); g.strokeStyle = 'rgba(70,25,15,.22)'; g.lineWidth = 1.5; for (let r = .3; r < 3.4; r += .09) { g.beginPath(); g.arc(0, 0, r * k, 0, TAU); g.stroke(); }
+  g.strokeStyle = g.fillStyle = inkC; for (let i = 0; i < 60; i++) { g.save(); g.rotate(i * TAU / 60); g.lineWidth = i % 5 ? 3 : 8; g.beginPath(); g.moveTo(0, -4.6 * k); g.lineTo(0, -(i % 5 ? 4.25 : 4) * k); g.stroke(); g.restore(); }
   g.font = `500 ${.75 * k}px Jost,Futura,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; [[60, 0], [15, 1], [30, 2], [45, 3]].forEach(([t, i]) => g.fillText(t, Math.sin(i * PI / 2) * 3.4 * k, -Math.cos(i * PI / 2) * 3.4 * k)); });
 subTex.repeat.set(1 / 10, 1 / 10); subTex.offset.set(.5, .5);
 const hide = canvas(256, (g, n) => { g.fillStyle = '#7a4a35'; g.fillRect(0, 0, n, n); for (let i = 0; i < 5000; i++) { g.fillStyle = i % 2 ? 'rgba(40,15,8,.06)' : 'rgba(230,170,130,.035)'; g.beginPath(); g.arc(Math.random() * n, Math.random() * n, 1 + Math.random() * 2.5, 0, TAU); g.fill(); } });
@@ -54,7 +55,7 @@ const mat = {
   dial: M(0xffffff, .42, .35, { map: dialTex }), sub: M(0xffffff, .42, .35, { map: subTex }), leather: M(0xffffff, .72, 0, { map: hide, bumpMap: hide, bumpScale: .6 }), thread: M(0xe9d9c6, .9, 0), spring: M(0x4b6fb8, .24, 1), rubber: M(0x15191b, .8, 0)
 };
 
-mat.balance = mat.gilt.clone(); mat.hair = mat.spring.clone();
+mat.balance = mat.gilt.clone(); mat.roller = mat.steel.clone(); mat.hair = mat.spring.clone();
 
 // ---------- geometry helpers ----------
 const pol = (r, a, o = [0, 0]) => [o[0] + r * Math.cos(a), o[1] + r * Math.sin(a)];
@@ -186,7 +187,7 @@ const arbor = (g, z0, z1, r = .3) => { rod(r, z0 + .5, z1 - .4, mat.steel, g); r
   lathe(loop([[4.6, -4.62], [5.15, -4.62], [5.15, -4], [4.6, -4]]), mat.balance, b);
   for (const a of [0, 60, 120]) mesh(ext(bar(...pol(4.7, a * D), ...pol(-4.7, a * D), .2), -4.45, -4.15, .04), mat.balance, b); rod(.75, -4.5, -4.1, mat.balance, b);
   for (let i = 0; i < 16; i++) { const g = grp(b); g.rotation.z = (i + .5) * TAU / 16; const c = mesh(new T.CylinderGeometry(.21, .21, .34, 16), mat.balance, g); c.rotation.z = PI / 2; c.position.set(5.3, 0, -4.31); }
-  arbor(b, -6.1, -.6, .24); rod(.95, -2.5, -2.25, mat.steel, b); rod(.11, -2.3, -1.72, mat.ruby, b, 0, -.7, 16); rod(.42, -5.15, -4.75, mat.brass, b);
+  arbor(b, -6.1, -.6, .24); rod(.95, -2.5, -2.25, mat.roller, b); rod(.11, -2.3, -1.72, mat.ruby, b, 0, -.7, 16); rod(.42, -5.15, -4.75, mat.brass, b);
   const h = part('Escapement', 'Hairspring', [0, 0, -29], '12 coils, fixed at the outer end', 'Pulls the balance back to centre on every swing. It breathes in and out as it works.');
   const ho = grp(h, ...BA, -5.05); ho.rotation.z = gam - PI / 2; spin.hs = ribbon(560, .045, .2); mesh(spin.hs, mat.hair, ho).frustumCulled = false; }
 
@@ -377,5 +378,5 @@ function frame(now) { requestAnimationFrame(frame); const dt = Math.max(0, (now 
   if (fly) { fly.k = Math.min(1, fly.k + q / fly.s); const k = fly.k * fly.k * (3 - 2 * fly.k); ctl.target.lerpVectors(fly.ta, fly.tb, k); const a = new T.Spherical().setFromVector3(fly.a.clone().sub(fly.ta)), b = new T.Spherical().setFromVector3(fly.b.clone().sub(fly.tb)); let d = b.theta - a.theta; d -= TAU * Math.round(d / TAU); cam.position.setFromSpherical(new T.Spherical(mix(a.radius, b.radius, k), mix(a.phi, b.phi, k), a.theta + d * k)).add(ctl.target); if (fly.k >= 1) fly = null; }
   mechanism(dt); ctl.update(); R.render(scene, cam);
   if (now - ui > 100) { ui = now; $('load').hidden = true; const s = ((Math.floor(S.t + S.off)) % 43200 + 43200) % 43200, h = Math.floor(s / 3600) || 12, z = n => String(n).padStart(2, '0'); $('clock').textContent = `Hands read ${h}:${z(Math.floor(s / 60) % 60)}${S.p > 0 ? '' : ', stopped: wind it'}`; $('fill').style.width = S.p * 100 + '%'; $('pr').textContent = S.p > 0 ? `${(S.p * 45.5).toFixed(1)} h left` : 'Empty'; } }
-requestAnimationFrame(frame);
-window.watch = { ESC, lifts, S, spin, parts, explode, go, place, ctl, cam };
+if (!window.FILM) requestAnimationFrame(frame); // film/film.js drives the model itself
+window.watch = { ESC, lifts, S, spin, parts, explode, go, place, ctl, cam, T, R, scene, root, sun, rim, mat, mechanism, pinionAngle, BR, TH, FO, ES, PA, BA, CW, MI };
