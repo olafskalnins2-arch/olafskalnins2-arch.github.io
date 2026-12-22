@@ -64,19 +64,25 @@ const pol = (r, a, o = [0, 0]) => [o[0] + r * Math.cos(a), o[1] + r * Math.sin(a
 const mesh = (g, m, p) => { const o = new T.Mesh(g, m); o.castShadow = m !== mat.glass; o.receiveShadow = m !== mat.glass; if (p) p.add(o); return o; };
 const grp = (p, x = 0, y = 0, z = 0) => { const g = new T.Group(); g.position.set(x, y, z); if (p) p.add(g); return g; };
 const poly = pts => new T.Shape(pts.map(p => new T.Vector2(p[0], p[1])));
-const circ = (x, y, r, n = 48) => { const p = new T.Path(); for (let i = 0; i < n; i++) p[i ? 'lineTo' : 'moveTo'](x + r * Math.cos(i * TAU / n), y + r * Math.sin(i * TAU / n)); p.closePath(); return p; };
-const disc = (r, n = 128) => poly(Array.from({ length: n }, (_, i) => [r * Math.cos(i * TAU / n), r * Math.sin(i * TAU / n)]));
+const SMOOTH = window.FILM ? 4 : 1; // extra segments on every curve for the film
+const circ = (x, y, r, n = 48) => { n *= SMOOTH; const p = new T.Path(); for (let i = 0; i < n; i++) p[i ? 'lineTo' : 'moveTo'](x + r * Math.cos(i * TAU / n), y + r * Math.sin(i * TAU / n)); p.closePath(); return p; };
+const disc = (r, n = 128) => (n *= SMOOTH, poly(Array.from({ length: n }, (_, i) => [r * Math.cos(i * TAU / n), r * Math.sin(i * TAU / n)])));
 // extrude so the solid spans z0..z1 including its bevel
 const FINE = window.FILM ? 2 : 1;
+// the film rounds every outline corner; the page keeps the lighter mesh
+const fillet = (p, r) => { if (!window.FILM) return p; const n = p.length, L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), at = i => p[(i + n) % n], drop = new Set(), put = {};
+  const walk = (i, d) => { let left = r, k = i; for (;;) { const a = at(k), b = at(k + d), l = L(a, b); if (l > left * 1.02) return [[a[0] + (b[0] - a[0]) * left / l, a[1] + (b[1] - a[1]) * left / l], k]; left -= l; k += d; } };
+  for (let i = 0; i < n; i++) { const c = at(i), a = at(i - 1), b = at(i + 1), cos = ((a[0] - c[0]) * (b[0] - c[0]) + (a[1] - c[1]) * (b[1] - c[1])) / L(a, c) / L(b, c); if (cos < -.94 || L(a, c) < 1e-6) continue; const [A, ka] = walk(i, -1), [B, kb] = walk(i, 1); for (let k = ka; k <= kb; k++) drop.add((k + n) % n); put[i] = Array.from({ length: 13 }, (_, k) => { const t = k / 12, x = (1 - t) ** 2, y = 2 * t * (1 - t), z = t * t; return [A[0] * x + c[0] * y + B[0] * z, A[1] * x + c[1] * y + B[1] * z]; }); }
+  return p.flatMap((c, i) => put[i] || (drop.has(i) ? [] : [c])); };
 // Smooth shading that keeps flat faces flat: a vertex takes the normal of the flat face or wall it touches, so only the narrow rounded edge bends the light
 const soften = g => { const P = g.attributes.position.array, n = P.length / 9, F = new Float32Array(n * 3), K = new Map(), key = i => (Math.round(P[i] * 500) + 65536) * 17179869184 + (Math.round(P[i + 1] * 500) + 65536) * 131072 + Math.round(P[i + 2] * 500) + 65536, A = new Float32Array(n);
   for (let t = 0; t < n; t++) { const o = t * 9, ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.hypot(x, y, z); A[t] = l; if (l > 1e-9) { F[t * 3] = x / l; F[t * 3 + 1] = y / l; F[t * 3 + 2] = z / l; } for (let v = 0; v < 3; v++) { const k = key(o + v * 3), q = K.get(k); q ? q.push(t) : K.set(k, [t]); } }
   const Q = new Float32Array(P.length), rank = t => { const z = Math.abs(F[t * 3 + 2]); return z > .999 ? 2 : z < .02 ? 1 : 0; };
   for (let t = 0; t < n; t++) for (let v = 0; v < 3; v++) { const o = t * 9 + v * 3, x = F[t * 3], y = F[t * 3 + 1], z = F[t * 3 + 2]; let best = -1, sx = 0, sy = 0, sz = 0; for (const q of K.get(key(o))) { if (A[q] < 1e-9 || x * F[q * 3] + y * F[q * 3 + 1] + z * F[q * 3 + 2] < .8) continue; const k = rank(q); if (k < best) continue; if (k > best) { best = k; sx = sy = sz = 0; } sx += F[q * 3]; sy += F[q * 3 + 1]; sz += F[q * 3 + 2]; } const l = Math.hypot(sx, sy, sz) || 1; Q[o] = sx / l; Q[o + 1] = sy / l; Q[o + 2] = sz / l; }
   g.setAttribute('normal', new T.BufferAttribute(Q, 3)); return g; };
-const ext = (s, z0, z1, b = .05) => { const g = new T.ExtrudeGeometry(s, { depth: z1 - z0 - 2 * b, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: b < .02 ? 1 + FINE : 2 + FINE, curveSegments: 32 * FINE }); g.translate(0, 0, z0 + b); return soften(g); };
+const ext = (s, z0, z1, b = .05) => { if (window.FILM && b >= .02) b = Math.min(b * (b < .08 ? 1.7 : 1.3), (z1 - z0) * .3); const g = new T.ExtrudeGeometry(s, { depth: z1 - z0 - 2 * b, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: b < .02 ? 1 + FINE : 2 + FINE, curveSegments: 32 * FINE }); g.translate(0, 0, z0 + b); return soften(g); };
 // Turned part: smooth round the axis. Every outside corner of the profile is rounded over, up to .16 mm
-const lathe = (raw, m, p, n = 160, t0 = 0, t1 = TAU) => { const V = [], Q = [], I = []; let area = 0; for (let j = 1; j < raw.length; j++) area += raw[j - 1][0] * raw[j][1] - raw[j][0] * raw[j - 1][1]; const f = area < 0 ? -1 : 1;
+const lathe = (raw, m, p, n = 160, t0 = 0, t1 = TAU) => { n *= FINE * FINE / (n > 160 ? 2 : 1); const V = [], Q = [], I = []; let area = 0; for (let j = 1; j < raw.length; j++) area += raw[j - 1][0] * raw[j][1] - raw[j][0] * raw[j - 1][1]; const f = area < 0 ? -1 : 1;
   const closed = raw[0] === raw.at(-1), N0 = raw.length - 1, round = i => { const b = raw[i], a = i ? raw[i - 1] : closed ? raw[N0 - 1] : null, c = i < N0 ? raw[i + 1] : closed ? raw[1] : null; if (!a || !c) return [b]; const ux = a[0] - b[0], uy = a[1] - b[1], vx = c[0] - b[0], vy = c[1] - b[1], lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy); if (!lu || !lv || b[0] < 1e-6) return [b]; const cs = (ux * vx + uy * vy) / lu / lv, turn = f * (vx * uy - vy * ux); if (turn <= 0 || cs < -.985) return [b]; const d = Math.min(.16, .3 * lu, .3 * lv), k = 2 + FINE * 2, o = []; for (let q = 0; q <= k; q++) { const w = q / k, A = (1 - w) ** 2 * d / lu, C = w * w * d / lv; o.push([b[0] + ux * A + vx * C, b[1] + uy * A + vy * C]); } return o; };
   const pts = raw.flatMap((_, i) => round(i)); if (closed) { const h = round(0).length; pts.splice(pts.length - h, h, pts[0]); }
   const seg = pts.slice(1).map((q, j) => { const a = pts[j], x = q[0] - a[0], z = q[1] - a[1], l = Math.hypot(x, z); return [f * z / (l || 1), -f * x / (l || 1), l]; }), nm = (j, e) => { const a = seg[j], b = seg[e ? (j + 1 < seg.length ? j + 1 : closed ? 0 : j) : (j ? j - 1 : closed ? seg.length - 1 : 0)]; if (a[0] * b[0] + a[1] * b[1] < .8) return a; const wa = a[2] ** 2, wb = b[2] ** 2, x = a[0] * wa + b[0] * wb, z = a[1] * wa + b[1] * wb, l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
@@ -86,7 +92,7 @@ const rod = (r, z0, z1, m, p, x = 0, y = 0, n = 32) => { const o = lathe([[0, z0
 // Faceted hand: two polished slopes meeting on a centre ridge. half = [[half width, y], ...] from tail to tip
 const facet = (half, z0, z1, m, p) => { const zm = mix(z0, z1, .35), V = []; for (let i = 1; i < half.length; i++) { const [a, y0] = half[i - 1], [b, y1] = half[i]; for (const k of [1, -1]) { const A = [k * a, y0, zm], B = [k * b, y1, zm], C = [0, y1, z1 - (b < .1 ? .03 : 0)], D0 = [0, y0, z1]; for (const q of k > 0 ? [A, B, C, A, C, D0] : [A, C, B, A, D0, C]) V.push(...q); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(V, 3)); g.computeVertexNormals(); mesh(g, m, p); mesh(ext(poly([...half, ...half.slice().reverse().map(([x, y]) => [-x, y])]), z0, zm, .015), m, p); };
 const loop = pts => [...pts, pts[0]];
-const bar = (ax, ay, bx, by, wa, wb = wa) => { const l = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / l, ny = (bx - ax) / l, a = Math.atan2(ny, nx), out = []; for (let i = 0; i <= 14; i++) out.push([ax + wa * Math.cos(a + i * PI / 14), ay + wa * Math.sin(a + i * PI / 14)]); for (let i = 0; i <= 14; i++) out.push([bx + wb * Math.cos(a + PI + i * PI / 14), by + wb * Math.sin(a + PI + i * PI / 14)]); return poly(out); };
+const bar = (ax, ay, bx, by, wa, wb = wa) => { const l = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / l, ny = (bx - ax) / l, a = Math.atan2(ny, nx), out = []; const k = 14 * SMOOTH; for (let i = 0; i <= k; i++) out.push([ax + wa * Math.cos(a + i * PI / k), ay + wa * Math.sin(a + i * PI / k)]); for (let i = 0; i <= k; i++) out.push([bx + wb * Math.cos(a + PI + i * PI / k), by + wb * Math.sin(a + PI + i * PI / k)]); return poly(out); };
 
 const square = h => poly([[-h, -h], [h, -h], [h, h], [-h, h]]);
 // n raised blocks in a ring: clutch dogs and face-gear teeth
@@ -95,7 +101,7 @@ function gearShape(N, m, spokes = 0, bore = 0, hub = .9, sq = 0) {
   const r = N * m / 2, ro = r + m * .95, ri = r - m * 1.2, p = TAU / N, pts = [];
   for (let i = 0; i < N; i++) for (const [q, a] of [[ri, -.29], [r, -.235], [mix(r, ro, .65), -.16], [ro, -.05], [ro, .05], [mix(r, ro, .65), .16], [r, .235], [ri, .29]]) pts.push([q * Math.cos((i + a) * p), q * Math.sin((i + a) * p)]);
   const s = poly(pts);
-  if (spokes) { const R1 = ri - Math.max(.32, r * .11), w = Math.max(.17, r * .055); for (let k = 0; k < spokes; k++) { const h = new T.Path(), a0 = k * TAU / spokes, a1 = a0 + TAU / spokes, o = Math.asin(w / R1), q = Math.asin(Math.min(.9, w / hub)), n = 16; for (let i = 0; i <= n; i++) { const a = mix(a0 + o, a1 - o, i / n); h[i ? 'lineTo' : 'moveTo'](R1 * Math.cos(a), R1 * Math.sin(a)); } for (let i = 0; i <= 6; i++) { const a = mix(a1 - q, a0 + q, i / 6); h.lineTo(hub * Math.cos(a), hub * Math.sin(a)); } h.closePath(); s.holes.push(h); } }
+  if (spokes) { const R1 = ri - Math.max(.32, r * .11), w = Math.max(.17, r * .055); for (let k = 0; k < spokes; k++) { const h = new T.Path(), a0 = k * TAU / spokes, a1 = a0 + TAU / spokes, o = Math.asin(w / R1), q = Math.asin(Math.min(.9, w / hub)), n = 16 * SMOOTH; for (let i = 0; i <= n; i++) { const a = mix(a0 + o, a1 - o, i / n); h[i ? 'lineTo' : 'moveTo'](R1 * Math.cos(a), R1 * Math.sin(a)); } for (let i = 0; i <= 6; i++) { const a = mix(a1 - q, a0 + q, i / 6); h.lineTo(hub * Math.cos(a), hub * Math.sin(a)); } h.closePath(); s.holes.push(h); } }
   if (bore) s.holes.push(circ(0, 0, bore, 24));
   if (sq) s.holes.push(square(sq));
   return s;
@@ -103,7 +109,14 @@ function gearShape(N, m, spokes = 0, bore = 0, hub = .9, sq = 0) {
 const gear = (N, m, z, h, mt, p, o = {}) => { const g = mesh(ext(gearShape(N, m, o.spokes, o.bore, o.hub, o.sq), z - h / 2, z + h / 2, o.b ?? Math.min(.03, m * .18)), mt, p); g.rotation.z = o.a || 0; return g; };
 // rotation gear B needs so its gaps receive the teeth of gear A (A turned by a, B lying in direction d)
 const phase = (NA, a, NB, d) => { const u = (d - a) / (TAU / NA); return d + PI - (.5 - u) * TAU / NB; };
-const screw = (p, x, y, z, r = .62, m = mat.blue, a = x * 3 + y, len = 1.6, sh = r * .5) => { const g = grp(p, x, y, z); g.rotation.z = a; rod(r, -.27, 0, m, g); rod(sh, 0, len, mat.steel, g, 0, 0, 20); const h = r * .13, q = Math.asin(h / r), n = 28; for (const k of [0, PI]) mesh(ext(poly(Array.from({ length: n + 1 }, (_, i) => pol(r, k + mix(q, PI - q, i / n)))), -.42, -.26, Math.min(.05, r * .08)), m, g); return g; };
+const screw = (p, x, y, z, r = .62, m = mat.blue, a = x * 3 + y, len = 1.6, sh = r * .5) => { const g = grp(p, x, y, z); g.rotation.z = a; rod(r, -.27, 0, m, g); rod(sh, 0, len, mat.steel, g, 0, 0, 20); const h = r * .13, q = Math.asin(h / r), n = 28 * SMOOTH; for (const k of [0, PI]) mesh(ext(poly(Array.from({ length: n + 1 }, (_, i) => pol(r, k + mix(q, PI - q, i / n)))), -.42, -.26, Math.min(.05, r * .08)), m, g); return g; };
+// Screw sunk into a plate: floor of the pocket, then the head sitting just below flush
+const sunk = (p, x, y, z, r, a, len) => { const g = grp(p, x, y, z); rod(r + .1, .5, .62, mat.steel, g); screw(p, x, y, z + .4, r, mat.blue, a, len); };
+// Gold setting around a jewel, held by three tiny screws
+const chaton = (p, x, y, z) => { const g = grp(p, x, y, z); lathe(loop([[.67, .02], [1.17, .02], [1.17, .4], [.67, .4]]), mat.brass, g, 72); for (let i = 0; i < 3; i++) screw(g, ...pol(.93, i * TAU / 3 + .5), .425, .17, mat.blue, i * 1.3, .3); };
+const pin = (p, r, a, z) => rod(.3, z - .05, z + .3, mat.steel, p, ...pol(r, a * D), 24);
+// Clamp that holds the movement in the case
+const clampTab = (p, a) => { mesh(ext(bar(...pol(15, a * D), ...pol(17, a * D), .72, .6), -5.18, -5.004, .05), mat.steel, p); screw(p, ...pol(15, a * D), -5.18, .46, mat.blue, a, 1); };
 // Ruby bearing with an oil cup; dir=-1 faces the back
 const jewel = (p, x, y, z, r = .62, dir = -1, b = .125) => { const g = grp(p, x, y, z); const s = lathe(loop([[b, 0], [Math.max(b + .03, r * .55), dir * .02], [Math.max(b + .05, r * .72), dir * .14], [r, dir * .14], [r, -dir * .3], [b, -dir * .3]]), mat.ruby, g, 36); const c = lathe(loop([[r, dir * .16], [r + .16, dir * .16], [r + .16, -dir * .2], [r, -dir * .2]]), mat.brass, g, 36); return g; };
 // flat spring ribbon whose centre line is f(s)->[radius, angle]
@@ -170,7 +183,7 @@ const RAT = gearShape(N.rat, .2).getPoints().map(p => [p.x, p.y]), LIFTS = 40, l
 { const d = part('Power', 'Mainspring barrel', [0, 0, -7], '78 teeth, one turn per 6.5 hours', 'The engine. Its toothed rim drives the centre pinion while the spring inside uncoils.');
   spin.bar = grp(d, ...BR); gear(78, .2, -1.5, .4, mat.brass, spin.bar, { bore: 6.7 }); const f = disc(6.9); f.holes.push(circ(0, 0, .7)); mesh(ext(f, -1.55, -1.3, .03), mat.brass, spin.bar); lathe(loop([[6.85, -1.4], [7.2, -1.4], [7.2, -3.1], [6.85, -3.1]]), mat.brass, spin.bar);
   const s = part('Power', 'Mainspring', [0, 0, -14], '45.5 hours from full', 'A long blued steel strip. Winding coils it tight round the arbor; it relaxes outward against the wall. Watch it change as you wind.');
-  spin.spr = grp(s, ...BR, -2.3); spin.sg = ribbon(900, .09, 1.16); mesh(spin.sg, mat.spring, spin.spr).frustumCulled = false; 
+  spin.spr = grp(s, ...BR, -2.3); spin.sg = ribbon(900 * SMOOTH, .09, 1.16); mesh(spin.sg, mat.spring, spin.spr).frustumCulled = false; 
   const a = part('Power', 'Barrel arbor', [0, 0, -19], 'Square end carries the ratchet wheel', 'Hooks the inner end of the mainspring. Winding turns this shaft while the barrel stays engaged with the train.');
   spin.arb = grp(a, ...BR); lathe(loop([[.36, -4.8], [.65, -4.8], [.65, -.4], [0, -.4], [0, -3.8], [.36, -3.8]]), mat.steel, spin.arb, 40); rod(1.35, -2.95, -1.65, mat.steel, spin.arb); const sqr = square(.44); sqr.holes.push(circ(0, 0, .36, 32)); mesh(ext(sqr, -5.55, -4.8, 0), mat.steel, spin.arb).rotation.z = aRat; mesh(new T.BoxGeometry(.14, .25, .5).translate(1.3, 0, -2.3), mat.steel, spin.arb);
   const l = part('Power', 'Barrel cover', [0, 0, -23], 'Snap fit', 'Closes the barrel and keeps the spring flat and its grease in.');
@@ -179,11 +192,11 @@ const RAT = gearShape(N.rat, .2).getPoints().map(p => [p.x, p.y]), LIFTS = 40, l
 // Going train
 const arbor = (g, z0, z1, r = .3) => { rod(r, z0 + .5, z1 - .4, mat.steel, g); rod(.12, z0, z1, mat.steel, g); };
 { const c = part('Gear train', 'Centre wheel', [0, 0, -18], '80 teeth, 12-leaf pinion, one turn per hour', 'Turned by the barrel at 6.5:1. Its long arbor runs through the plate to carry the cannon pinion.');
-  spin.c = grp(c); gear(80, .13, -3.5, .24, mat.gilt, spin.c, { spokes: 5 }); gear(12, .2, -1.5, .8, mat.steel, spin.c, { a: phase(78, 0, 12, dirB + PI) }); rod(.42, -4.45, -1.1, mat.steel, spin.c); rod(.12, -4.95, -4.4, mat.steel, spin.c); rod(.4, -1.15, 2.95, mat.steel, spin.c);
+  spin.c = grp(c); gear(80, .13, -3.5, .24, mat.gilt, spin.c, { spokes: 5 }); gear(12, .2, -1.5, .8, mat.steel, spin.c, { a: phase(78, 0, 12, dirB + PI) }); rod(.42, -4.45, -1.1, mat.steel, spin.c); rod(.62, -3.7, -3.3, mat.steel, spin.c); rod(.12, -4.95, -4.4, mat.steel, spin.c); rod(.4, -1.15, 2.95, mat.steel, spin.c);
   const t = part('Gear train', 'Third wheel', [0, 0, -12], '75 teeth, 10-leaf pinion, one turn per 7.5 minutes', 'Driven 8:1 by the centre wheel.');
-  spin.t = grp(t, ...TH); gear(75, .12, -2.2, .22, mat.gilt, spin.t, { spokes: 5 }); gear(10, .13, -3.45, .7, mat.steel, spin.t, { a: phase(80, 0, 10, dir(O, TH)), b: .015 }); arbor(spin.t, -4.95, -.6);
+  spin.t = grp(t, ...TH); gear(75, .12, -2.2, .22, mat.gilt, spin.t, { spokes: 5 }); gear(10, .13, -3.45, .7, mat.steel, spin.t, { a: phase(80, 0, 10, dir(O, TH)), b: .015 }); arbor(spin.t, -4.95, -.6); rod(.52, -2.38, -2.02, mat.steel, spin.t);
   const f = part('Gear train', 'Fourth wheel', [0, 0, -16], '70 teeth, 10-leaf pinion, one turn per minute', 'Driven 7.5:1 by the third wheel. The seconds hand rides on its front pivot.');
-  spin.f = grp(f, ...FO); gear(70, .105, -2.85, .2, mat.gilt, spin.f, { spokes: 5 }); gear(10, .12, -2.15, .6, mat.steel, spin.f, { a: phase(75, 0, 10, dir(TH, FO)), b: .015 }); arbor(spin.f, -4.95, -.6, .27); rod(.12, -.7, 2, mat.steel, spin.f);
+  spin.f = grp(f, ...FO); gear(70, .105, -2.85, .2, mat.gilt, spin.f, { spokes: 5 }); gear(10, .12, -2.15, .6, mat.steel, spin.f, { a: phase(75, 0, 10, dir(TH, FO)), b: .015 }); arbor(spin.f, -4.95, -.6, .27); rod(.48, -3.02, -2.68, mat.steel, spin.f); rod(.12, -.7, 2, mat.steel, spin.f);
   const e = part('Escapement', 'Escape wheel', [0, 0, -9], '15 club teeth, 7-leaf pinion, 10 turns per minute', 'Released half a tooth at a time by the pallet fork. This is what makes the tick.');
   spin.e = grp(e, ...ES); const pts = []; for (let i = 0; i < 15; i++) for (const [r, a] of ESC.TOOTH) pts.push(pol(r, (i * 24 + a) * D)); 
   const s = poly(pts); for (let k = 0; k < 4; k++) { const h = new T.Path(); for (let i = 0; i <= 10; i++) h[i ? 'lineTo' : 'moveTo'](...pol(1.6, (k * 90 + 8 + i * 7.4) * D)); for (let i = 4; i >= 0; i--) h.lineTo(...pol(.6, (k * 90 + 20 + i * 12.5) * D)); h.closePath(); s.holes.push(h); }
@@ -200,20 +213,20 @@ const arbor = (g, z0, z1, r = .3) => { rod(r, z0 + .5, z1 - .4, mat.steel, g); r
   const o = grp(p, ...BA); o.rotation.z = gam - PI / 2; const b = spin.bal = grp(o);
   lathe(loop([[4.6, -4.62], [5.15, -4.62], [5.15, -4], [4.6, -4]]), mat.balance, b);
   for (const a of [0, 60, 120]) mesh(ext(bar(...pol(4.7, a * D), ...pol(-4.7, a * D), .2), -4.45, -4.15, .04), mat.balance, b); rod(.75, -4.5, -4.1, mat.balance, b);
-  for (let i = 0; i < 16; i++) { const g = grp(b); g.rotation.z = (i + .5) * TAU / 16; const c = mesh(new T.CylinderGeometry(.21, .21, .34, 16), mat.balance, g); c.rotation.z = PI / 2; c.position.set(5.3, 0, -4.31); }
+  for (let i = 0; i < 16; i++) { const g = grp(b); g.rotation.z = (i + .5) * TAU / 16; const c = grp(g, 5.15, 0, -4.31); c.rotation.y = -PI / 2; c.scale.setScalar(.78); screw(c, 0, 0, 0, .27, mat.balance, i * 1.7, .1); }
   arbor(b, -6.1, -.6, .24); rod(.95, -2.5, -2.25, mat.roller, b); rod(.11, -2.3, -1.72, mat.ruby, b, 0, -.7, 16); rod(.42, -5.15, -4.75, mat.brass, b);
   const h = part('Escapement', 'Hairspring', [0, 0, -29], '12 coils, fixed at the outer end', 'Pulls the balance back to centre on every swing. It breathes in and out as it works.');
-  const ho = grp(h, ...BA, -5.05); ho.rotation.z = gam - PI / 2; spin.hs = ribbon(560, .045, .2); mesh(spin.hs, mat.hair, ho).frustumCulled = false; }
+  const ho = grp(h, ...BA, -5.05); ho.rotation.z = gam - PI / 2; spin.hs = ribbon(560 * SMOOTH, .045, .2); mesh(spin.hs, mat.hair, ho).frustumCulled = false; }
 
 // Bridges
-const arc = (r, a, b, n = 60, o = O) => Array.from({ length: n + 1 }, (_, i) => pol(r, mix(a, b, i / n) * D, o));
+const arc = (r, a, b, n = 60, o = O) => (n *= SMOOTH, Array.from({ length: n + 1 }, (_, i) => pol(r, mix(a, b, i / n) * D, o)));
 const wall = (p, a, b, z) => mesh(ext(poly([...arc(17.1, a, b, 30), ...arc(15.5, b, a, 30)]), -z, -1.005, .04), mat.brushed, p);
 { const t = part('Plates and bridges', 'Train bridge', [0, 0, -28], 'Four jewels, Geneva stripes', 'Holds the rear pivots of the centre, third, fourth and escape wheels.');
-  const s = poly([...arc(17.1, -115, -14), [11.3, -3.2], [8.6, -3.2], [4.1, -2.2], [1.9, .25], [.3, 2], [-1.4, 2.4], ...arc(6.05, 36, -72, 40, BA), [-6.6, -9.8]]); for (const q of [O, TH, FO, ES]) s.holes.push(circ(...q, .68, 28)); mesh(ext(s, -5, -4, .12), mat.bridge, t); wall(t, -108, -18, 4.1); for (const q of [O, TH, FO, ES]) jewel(t, ...q, -4.86, .5);
-  for (const [q, a] of BS.slice(2)) screw(t, ...pol(q, a * D), -5, .8, mat.blue, a, 4.6);
+  const s = poly(fillet([...arc(17.1, -115, -14), [11.3, -3.2], [8.6, -3.2], [4.1, -2.2], [1.9, .25], [.3, 2], [-1.4, 2.4], ...arc(6.05, 36, -72, 40, BA), [-6.6, -9.8]], .55)); for (const q of [O, TH, FO, ES]) s.holes.push(circ(...q, q === ES ? .68 : 1.2, 64)); for (const [q, a] of BS.slice(2)) s.holes.push(circ(...pol(q, a * D), .92, 64)); mesh(ext(s, -5, -4, .12), mat.bridge, t); for (const q of [O, TH, FO]) chaton(t, ...q, -5); pin(t, 15.9, -45, -5); pin(t, 15.9, -84, -5); clampTab(t, -73); wall(t, -108, -18, 4.1); for (const q of [O, TH, FO, ES]) jewel(t, ...q, -4.86, .5);
+  for (const [q, a] of BS.slice(2)) sunk(t, ...pol(q, a * D), -5, .8, a, 4.2);
   const b = part('Plates and bridges', 'Barrel bridge', [0, 0, -28], 'Geneva stripes', 'Holds the barrel. The winding wheels sit on top of it.');
-  const q = poly([...arc(17.1, -11, 128), [-3.6, 4.4], [.7, 2.5], [2.3, .75], [4.3, -1.85], [8.7, -2.9], [11.3, -2.9]]); q.holes.push(circ(...BR, .67), circ(...CW, .46), circ(...CK, .22, 20), circ(...CS, .235, 20), poly([[8.8, -2.45], [11.1, -2.45], [11.1, 2.45], [8.8, 2.45]])); mesh(ext(q, -5, -4, .12), mat.bridge, b); wall(b, 10, 34, 4.1); wall(b, 114, 126, 4.1);
-  for (const [q, a] of BS.slice(0, 2)) screw(b, ...pol(q, a * D), -5, .8, mat.blue, a, 4.6); }
+  const q = poly(fillet([...arc(17.1, -11, 128), [-3.6, 4.4], [.7, 2.5], [2.3, .75], [4.3, -1.85], [8.7, -2.9], [11.3, -2.9]], .55)); q.holes.push(circ(...BR, .67), circ(...CW, .46), circ(...CK, .22, 20), circ(...CS, .235, 20), ...BS.slice(0, 2).map(([q, a]) => circ(...pol(q, a * D), .92, 64)), poly([[8.8, -2.45], [11.1, -2.45], [11.1, 2.45], [8.8, 2.45]])); mesh(ext(q, -5, -4, .12), mat.bridge, b); wall(b, 10, 34, 4.1); wall(b, 114, 126, 4.1);
+  for (const [q, a] of BS.slice(0, 2)) sunk(b, ...pol(q, a * D), -5, .8, a, 4.2); pin(b, 15.9, 33, -5); pin(b, 16, 110, -5); clampTab(b, 46); }
 
 // Winding works
 { const r = part('Power', 'Ratchet wheel', [0, 0, -36], '50 teeth, on the barrel arbor', 'Winds the mainspring. The click stops it running back.');
@@ -227,11 +240,12 @@ const wall = (p, a, b, z) => mesh(ext(poly([...arc(17.1, a, b, 30), ...arc(15.5,
 // Balance cock
 { const c = part('Plates and bridges', 'Balance cock', [0, 0, -37], 'Shock-sprung jewel, index regulator', 'Carries the rear balance pivot. Moving the regulator changes the working length of the hairspring, and so the rate.');
   const a = dir(O, BA) / D + 360;
-  const s2 = poly([...arc(17.1, a - 13, a + 13, 24), ...arc(1.75, a + 95, a + 265, 30, BA)]); s2.holes.push(circ(...BA, .8, 32)); mesh(ext(s2, -6.4, -5.6, .12), mat.bridge, c);
+  const s2 = poly(fillet([...arc(17.1, a - 13, a + 13, 24), ...arc(1.75, a + 95, a + 265, 30, BA)], .4)); s2.holes.push(circ(...BA, .8, 32)); mesh(ext(s2, -6.4, -5.6, .12), mat.bridge, c);
   mesh(ext(poly([...arc(17.1, a - 12, a + 12, 24), ...arc(14.3, a + 12, a - 12, 24)]), -5.65, -1.005, .05), mat.brushed, c);
   const x = grp(c, ...BA); x.rotation.z = -.35; const rg = bar(0, 0, 0, 3.4, 1.35, .16); rg.holes.push(circ(0, 0, .98, 32)); mesh(ext(rg, -6.62, -6.42, .03), mat.steel, x); for (const y of [3.055, 3.28]) rod(.04, -6.5, -4.95, mat.brass, x, 0, y, 10);
   const st = grp(c, ...BA); st.rotation.z = gam - PI / 2; const sc = bar(0, 0, 0, 3.32, 1.35, .2); sc.holes.push(circ(0, 0, .98, 32)); mesh(ext(sc, -5.59, -5.42, .02), mat.steel, st); rod(.1, -5.5, -4.93, mat.brass, st, .02, 3.335, 12);
-  jewel(c, ...BA, -6, .5); rod(.5, -6.45, -6.2, mat.ruby, c, ...BA); lathe(loop([[.5, -6.4], [.82, -6.6], [.95, -6.4], [.8, -5.8], [.5, -5.8]]), mat.brass, c, 40).position.set(...BA, 0); screw(c, ...pol(15.7, a * D), -6.4, 1); }
+  jewel(c, ...BA, -6, .5); rod(.5, -6.45, -6.2, mat.ruby, c, ...BA); lathe(loop([[.5, -6.4], [.82, -6.6], [.95, -6.4], [.8, -5.8], [.5, -5.8]]), mat.brass, c, 40).position.set(...BA, 0); screw(c, ...pol(15.7, a * D), -6.4, 1); screw(x, 0, 1.75, -6.62, .24, mat.blue, .8, .1);
+  const ly = []; for (let i = 0; i < 72; i++) { const q = i / 72 * TAU, k = .46 + .2 * Math.cos(3 * q); ly.push(new T.Vector3(BA[0] + k * Math.cos(q), BA[1] + k * Math.sin(q), -6.56)); } mesh(new T.TubeGeometry(new T.CatmullRomCurve3(ly, true), 180, .035, 8, true), mat.brass, c); }
 
 // Keyless works, along the stem
 const alongX = (g, x) => { g.rotation.y = PI / 2; g.position.set(x, 0, zS); };
@@ -257,6 +271,7 @@ const alongX = (g, x) => { g.rotation.y = PI / 2; g.position.set(x, 0, zS); };
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const s = new T.Shape(); s.moveTo(15.6, 1.4); s.quadraticCurveTo(22, 1.2, 25.4, -6); s.lineTo(25, -7.6); s.quadraticCurveTo(24.2, -7.9, 23.6, -7); s.quadraticCurveTo(21, -5.4, 15.6, -5.6); s.closePath(); const e = new T.ExtrudeGeometry(s, { depth: 2, bevelThickness: .25, bevelSize: .2, bevelSegments: 3 + FINE, curveSegments: 24 * FINE }); soften(e); const m = mesh(e, mat.case, c); m.matrixAutoUpdate = false; m.matrix.set(0, 0, 1, sx > 0 ? 10.5 : -12.5, sy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1); m.material = mat.lug ||= Object.assign(mat.case.clone(), { side: T.DoubleSide }); }
   const tube = lathe(loop([[.5, 20.3], [1.3, 20.3], [1.3, 20.8], [1, 20.8], [1, 21.55], [.5, 21.55]]), mat.steel, c, 40); tube.rotation.y = PI / 2; tube.position.z = zS;
   for (const y of [-23.2, 23.2]) { const b = mesh(new T.CylinderGeometry(.45, .45, 21, 16), mat.steel, c); b.rotation.z = PI / 2; b.position.set(0, y, -5.2); }
+  for (const sx of [-1, 1]) for (const y of [-23.2, 23.2]) { const h = grp(c, sx * 12.6, y, -5.2); h.rotation.y = -sx * PI / 2; screw(h, 0, 0, 0, .78, mat.steel, .5 + y * sx, .2); }
   const q = part('Case', 'Back gasket', [0, 0, -58], 'Nitrile rubber', 'Compressed by the caseback to keep water and dust out.'); const to = mesh(new T.TorusGeometry(18.15, .16, 12, 120), mat.rubber, q); to.position.z = -6.97;
   const b = part('Case', 'Display caseback', [0, 0, -66], 'Sapphire window, six screws', 'Lets you watch the movement from behind.');
   lathe(loop([[14.6, -7.9], [15.2, -8.3], [19.6, -8.1], [19.9, -7.8], [19.9, -6.85], [18.35, -6.85], [18.35, -7.2], [17.95, -7.2], [17.95, -6.85], [17, -6.85], [17, -7.2], [14.6, -7.2]]), mat.brushed, b); rod(14.7, -7.8, -7.3, mat.glass, b, 0, 0, 96); for (let i = 0; i < 6; i++) screw(b, ...pol(19.2, (i * 60 + 30) * D), -7.8, .62, mat.steel, i, 2.3, .35);
