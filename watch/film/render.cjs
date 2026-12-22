@@ -7,7 +7,8 @@ const root = path.join(__dirname, '..'), [, , out, a, b, step = 1, quick] = proc
   const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await br.newPage({ viewport: { width: 400, height: 700 } });
   p.on('pageerror', e => console.log('ERR', e.message)); p.on('console', m => m.type() === 'error' && console.log(m.text().slice(0, 600)));
   await p.addInitScript(() => { window.FILM = true; }); await p.goto('http://127.0.0.1:' + s.address().port); await p.waitForFunction(() => window.watch);
-  await p.evaluate(async () => { await Promise.all([400, 500].map(w => document.fonts.load(w + ' 40px Jost'))); await import('./film/film.js'); });
-  for (let i = +a; i <= +b; i += +step) { const f = `f${String(i).padStart(4, '0')}.jpg`; if (fs.existsSync(path.join(out, f))) continue; const t0 = Date.now(); await p.evaluate(async ([i, f, q]) => { const b = await film.frame(i / film.fps, q); await fetch('/' + f, { method: 'POST', body: b }); }, [i, f, !!quick]); if (quick || i % 30 === 0) console.log(f, Date.now() - t0, 'ms'); }
+  await p.evaluate(() => import('./film/film.js'));
+  const todo = process.env.FR ? process.env.FR.trim().split(/\s+/).map(Number) : Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, k) => +a + k * step);
+  for (const i of todo) { const f = `f${String(i).padStart(4, '0')}.jpg`; if (fs.existsSync(path.join(out, f))) continue; const t0 = Date.now(); await p.evaluate(async ([i, f, q]) => { const b = await film.frame(i / film.fps, q); await fetch('/' + f, { method: 'POST', body: b }); }, [i, f, !!quick]); if (quick || i % 30 === 0) console.log(f, Date.now() - t0, 'ms'); }
   await br.close(); s.close();
 })();
