@@ -8,7 +8,7 @@ k=$1 n=$2 first=$3 film=$(cd "$(dirname "$0")" && pwd) T=${FARM:-/tmp/farm}; rep
 h=$(cd ex && ls | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-64); echo "scene $h"
 [ -n "$NOCHECK" ] || [ "$h" = "$(cat "$film/scene.sha256")" ] || { echo "SCENE DIFFERS: stop"; exit 3; }
 b=claude/render-$k
-[ -d wt ] || { git -C "$repo" worktree add -q --detach "$T/wt"; git -C wt checkout -q --orphan $b; git -C wt rm -rfq . ; }
+[ -d wt ] || { git -C "$repo" worktree add -q --detach "$T/wt"; git -C wt checkout -q --orphan "frames-$k-$$"; git -C wt rm -rfq . ; }
 save() { cp -n out/f????.exr wt/ 2>/dev/null || true; cd wt; git add -A; git diff --cached --quiet || git commit -qm "Render share $k"; for i in 1 2 3 4; do git push -q origin HEAD:refs/heads/$b && break; sleep $((i*4)); done; ls | wc -l; cd ..; }
 mkdir -p out; (v/bin/python "$film/trace.py" ex out $((first+k)) ${LAST:-1199} $n > trace.log 2>&1; echo $? > code) & p=$!
 while kill -0 $p 2>/dev/null; do sleep 5; c=$(ls out | grep -c '^f....\.exr$' || true); [ $((c - ${s:-0})) -ge 12 ] && { save; s=$c; }; done
