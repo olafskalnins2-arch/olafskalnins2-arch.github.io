@@ -141,7 +141,7 @@ for k in range(3): put(pan_move(air(.85, 150, 1700, .5, 2.), -.7*(-1)**k, .7*(-1
 for k, q in enumerate(np.arange(a+.05, end('hands')-.05, 1/14)): put(add(tap(1.4, 900, 4200)*.3, body(640, .1, SOLID, .015, seed=k % 4)*.4), q, .16, .2*np.sin(k), .4, .15)
 
 # ---------- closing: parts settle home, then one heavy, perfect lock ----------
-a = at('close'); lock = a+.86*2.9*.775; strap = a+.86*2.9*.95   # the crystal closes the case, then the strap slides home
+a = at('close'); lock = a+.86*2.9*.662; strap = a+.86*2.9*.98   # the crystal closes the case, then the strap slides home
 put(sub(2., 40, 52, .5), a, .3, 0, 0, .2); d = lock-a; put(air(d, 90, 2600, .97, 2.6), a-.02, .27, 0, .1, .35)
 for r, q in layers(True):
     i = int(round(r*36)); put(clack(360+300*(1-r)+30*(i*5 % 7), .5+.5*(1-r), i+3), min(q, lock-.05), .15+.17*(1-r), .5*np.sin(i*2.4), .32, .2)
@@ -168,6 +168,6 @@ mix = mix[:N]
 mix = filt(mix, 'high', 28); top = mix-filt(mix, 'low', 6500, 1); mix = mix-.25*top; mud = filt(mix, 'band', (220, 420), 1); mix = mix-.18*mud
 lo = filt(mix, 'low', 120, 1); m = lo.mean(1, keepdims=True); mix = mix-lo+.68*m   # keep the bass in the middle
 e = np.sqrt(np.maximum(sosfiltfilt(butter(1, 5, 'low', fs=SR, output='sos'), (mix**2).mean(1)), 1e-9)); mix *= ((.1/np.maximum(e, .012)).clip(.55, 3.)**.33)[:, None]
-mix *= float(sys.argv[2] if len(sys.argv) > 2 else 1.); mix = np.tanh(mix*.8)/.8
+mix *= float(sys.argv[2] if len(sys.argv) > 2 else 1.05); mix = np.tanh(mix*.8)/.8
 g = np.minimum(1, .8/np.maximum(np.abs(mix).max(1), 1e-6)); mix *= uniform_filter1d(minimum_filter1d(g, 720), 720)[:, None]; mix *= (1-ss(39.5, 40, t))[:, None]
 wavfile.write(sys.argv[1], SR, (np.clip(mix, -1, 1)*32767).astype(np.int16)); a = at('escapement'); print('lock', round(lock, 3), 'strap', round(strap, 3), 'land', round(when(.034), 3), round(when(1.034), 3), 'peak', np.abs(mix).max().round(3))
