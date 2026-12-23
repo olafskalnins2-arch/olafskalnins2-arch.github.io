@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exploded mechanical watch</title>
+<meta name="claude:search" content="Interactive 3D model of a hand-wound mechanical watch that runs. Pull it apart with a slider, click any of 40 parts to see what it does, wind the crown, set the hands, and slow the escapement down. Steel case, salmon dial and brass gears on a petrol blue ground. Also: exploded view, watch movement, gear train, horology explainer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#17363f;--deep:#102a32;--line:#3b5f69;--ink:#f3f6f5;--soft:#b5cbd0;--hot:#f5a58c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Jost,Futura,"Century Gothic",system-ui,sans-serif;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr) 320px;overflow:hidden}
+#stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#2c5966,var(--bg) 70%)}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-3px}
+#head{position:absolute;left:10px;top:10px;padding:6px 12px 8px;border-radius:6px;background:#17363fcc;pointer-events:none}
+h1{font-size:24px;font-weight:500;line-height:1.1;margin:0}
+#clock{font-size:17px;color:var(--soft);font-variant-numeric:tabular-nums;margin:4px 0 0}
+#tip{position:absolute;pointer-events:none;background:var(--deep);padding:3px 10px;border-radius:4px;font-size:14px;transform:translate(14px,-120%);white-space:nowrap}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);pointer-events:none}
+[hidden]{display:none!important}
+aside{background:var(--deep);display:flex;flex-direction:column;grid-row:1/3;grid-column:2}
+#info{padding:18px 20px;border-bottom:1px solid var(--line)}
+#info h2{margin:0 0 4px;font-size:21px;font-weight:500;line-height:1.15}
+#info p{margin:0 0 8px;font-size:15px}#info .spec{color:var(--hot)}
+#list{overflow-y:auto;flex:1;padding:8px 10px 20px}
+#list h3{font-size:14px;font-weight:500;color:var(--soft);margin:14px 10px 2px}
+#list button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 10px;min-height:36px;border-radius:4px}
+#list button:hover{background:#1f4551}
+button{font:inherit;font-size:15px;color:var(--ink);background:#24505d;border:0;border-radius:5px;min-height:44px;padding:0 14px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:hover{background:#2f6371}
+button[aria-pressed=true],#list button[aria-current=true]{background:var(--hot);color:#2b130c}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+#dock{grid-column:1;display:flex;flex-wrap:wrap;gap:12px 22px;padding:12px 20px 14px;background:var(--deep);align-items:center;border-right:1px solid var(--line)}
+.g{display:flex;gap:6px;align-items:center}.g>span,label{font-size:14px;color:var(--soft)}
+#ex{flex:1 1 100%;display:flex;gap:14px;align-items:center}
+input[type=range]{flex:1;accent-color:var(--hot);height:32px;margin:0}
+#bar{width:84px;height:10px;background:#0a1d23;border-radius:5px;overflow:hidden}#fill{height:100%;background:var(--hot)}
+#pull{min-width:122px}#tf{min-width:110px}#pr{min-width:5.2em;font-variant-numeric:tabular-nums}
+#ptog,#close{display:none}
+@media(max-width:899px){
+ body{grid-template-columns:minmax(0,1fr)}
+ aside{position:fixed;inset:auto 0 0 0;max-height:62%;z-index:3;transform:translateY(102%);visibility:hidden;transition:transform .25s,visibility .25s;box-shadow:0 -8px 30px #0006}
+ aside.open{transform:none;visibility:visible}aside.peek #list{display:none}
+ #ptog,#close{display:inline-block}#close{float:right;margin:-6px -8px 0 8px}
+ #dock{border:0;padding:8px 12px 12px;gap:8px 14px}button{padding:0 9px}#dock .g{gap:5px}#dock button{white-space:nowrap}#bar{width:56px}
+}
+@media(prefers-reduced-motion:reduce){aside{transition:none}}
+</style></head><body>
+<main id="stage">
+ <canvas id="c" tabindex="0" aria-label="3D watch. Drag to turn, scroll or pinch to zoom, click a part to identify it."></canvas>
+ <div id="head"><h1>Hand-wound watch</h1><p id="clock">&nbsp;</p></div>
+ <div id="tip" hidden></div><div id="load">Building the movement…</div>
+</main>
+<div id="dock">
+ <div id="ex"><label for="e">Assembled</label><input id="e" type="range" min="0" max="1" step="0.001" value="0" aria-label="Explode"><label for="e">Exploded</label></div>
+ <div class="g" id="views"><button data-v="front">Front</button><button data-v="back">Back</button><button data-v="side">Side</button><button data-v="beat">Escapement</button></div>
+ <div class="g" id="speeds"><span>Speed</span><button data-s="0">Stop</button><button data-s="0.05">1/20</button><button data-s="1" aria-pressed="true">1×</button><button data-s="60">60×</button><button data-s="600">600×</button></div>
+ <div class="g"><button id="pull" aria-pressed="false">Pull crown</button><button id="tb" aria-label="Turn crown backward">−</button><button id="tf">Hold to wind</button><button id="now">Set to now</button></div>
+ <div class="g"><span>Mainspring</span><div id="bar"><div id="fill"></div></div><span id="pr"></span></div>
+ <div class="g"><button id="snd" aria-pressed="false">Sound</button><button id="ptog">Parts</button></div>
+</div>
+<aside id="side"><div id="info"><button id="close">Close</button><h2 id="in"></h2><p id="it"></p><p class="spec" id="is"></p><button id="solo" hidden>Show only this</button></div><div id="list"></div></aside>
+<script type="module" src="watch.js"></script>
+</body></html>
