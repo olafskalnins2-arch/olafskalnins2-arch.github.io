@@ -6,7 +6,7 @@ Replaces DESIGN.md where they disagree. The kid majority settled critic vs desig
 
 | Wish | Verdict | Why |
 |---|---|---|
-| 50 players per server | CHANGE: 40, over 2 arenas of max 24 | 50 bodies on one bridge can't be read. |
+| 50 players per server | CHANGE: 40 in one arena | Big count screens over every platform make it readable. 40 keeps match length under 90 s and phones at 60 fps. |
 | 3 or 4 platforms | ACCEPT, auto layout by number alive | No split queues. The rule never changes. |
 | Smart bots with personalities | ACCEPT, fair inputs only | They trick you, but see only what you see. |
 | Bots in friends' avatars, [BOT] tag | REJECT | A real kid's look on a fake player that dies, without consent, is near impersonation under the Community Standards. Kids think the friend is online. |
@@ -55,21 +55,21 @@ About 65-75% are cut per round. A "3 SIDES NOW" banner (1.5 s) marks layout chan
 
 Round ≈ timer + 7 s. A 16-contestant match: 16 → ~5 → ~2 → finale, about 75 s. Hard cap 90 s (then a 6 s 2-platform round).
 
-**Arenas A and B run ~42 s out of phase** with one shared balcony.
+**One arena.** Every platform has a giant count screen (SurfaceGui on a 20x12 board on a pole) plus the HUD row. The screens show the same "?" in the last 3 s.
 
 **Falling is funny:** ragdoll, cartoon "whoooa", a bouncy cloud slides you to the balcony in 2 s.
 
-**After death:** "ARENA B STARTS IN 0:14 - JOIN" (auto after 5 s). Meanwhile **Ghost Bets**: giant buttons, "Which side survives?", 5c per hit, max 25 per match. Ghosts see the same counts as the living, "?" included.
+**After death:** "NEXT MATCH IN 0:41". Meanwhile **Ghost Bets**: giant buttons, "Which side survives?", 5c per hit, max 25 per match. Ghosts see the same counts as the living, "?" included.
 
-The arena's match ends the moment its last human is out.
+The match ends the moment its last human is out (the bots don't play on). Worst wait after a round-1 death is about 75 s, average about 40 s, all of it with Ghost Bets.
 
 ## 4. Player count and matchmaking
 
-- Max Players 40; max 24 contestants per arena.
-- Bots fill each arena to 16. 16+ humans = 0 bots. Hard cap 28 bots per server.
-- A joiner goes to the next-starting arena and takes a bot's slot at the next round start, while 4+ are alive (everyone respawns on the hub ring, so the swap is clean). Target: median join-to-play under 15 s, worst ~45 s, Ghost Bets during any wait.
+- Max Players 40, all in one arena.
+- Bots fill to 16. 16+ humans = 0 bots.
+- A joiner takes a bot's slot at the next round start, while 4+ are alive (everyone respawns on the hub ring, so the swap is clean). Target: median join-to-play under 20 s, worst ~75 s if no bot slot is free, Ghost Bets during any wait.
 - "You'll play in this one" only if `MatchStartsAt` (workspace attribute vs `workspace:GetServerTimeNow()`) is 15+ s after the client fires `ClientReady` (sent after `game:IsLoaded()` and `CharacterAppearanceLoaded`). Else "You're in the next one (0:31)".
-- Friends go to the same arena, random spawn angles, no reward for surviving together.
+- Friends: random spawn angles, no reward for surviving together.
 - No lobby place or MemoryStore routing until 1,500+ peak CCU.
 - Private servers 99 R$/month (`game.PrivateServerId ~= ""`, `game.PrivateServerOwnerId`): owner sets layout, bot fill 0-16, timer speed.
 
@@ -109,9 +109,9 @@ The arena's match ends the moment its last human is out.
 
 **Candy Sky:** pastel islands, bright cloud sea, toy-like daylight.
 
-- **Arena (x2, 300 studs apart):** 28x28 hub, 4 arms 30 long x 12 wide, 4 platforms 30x30, all equidistant. Fewer platforms = arms retract (1.5 s tween). Finale grid rises from the hub.
+- **Arena (one):** 28x28 hub, 4 arms 30 long x 12 wide, 4 platforms 30x30, all equidistant. Fewer platforms = arms retract (1.5 s tween). Finale grid rises from the hub.
 - **Colors:** blue #2F80FF circle, orange #FF8A1F triangle, purple #9B5CFF square, teal #19C2B0 diamond. Never red next to green.
-- **Balcony:** between arenas. Countdown boards A and B, weekly board, top-3 statues. Shop is a GUI.
+- **Balcony:** overlooks the arena. Match countdown board, weekly board, top-3 statues. Shop is a GUI.
 - **Streaming:** on; arenas `ModelStreamingMode.Persistent`; fallen parts re-anchored from cached CFrames.
 - **Audio:** lobby, tension and finale-drum stems. SoundGroups Music/SFX/UI. Last 5 s: drone, heartbeat, vignette. FOV stays 70. Licensed or own audio only.
 - **Performance (40 players, 3 GB phone, 60 fps):** no per-player `Highlight` (cap ~31), use a `BillboardGui` dot. Client-only debris, `Debris:AddItem` 2 s. Max 8 death effects at once. Low FX default from `UserGameSettings.SavedQualityLevel`.
@@ -181,10 +181,10 @@ The 4 s win spotlight and slow-mo final fall give cosmetics an audience.
 | Time | What happens |
 |---|---|
 | 0-3 s | Balcony, facing a live arena. "FEWEST SURVIVES" |
-| 3-5 s | Auto-queued: "Arena B in 0:12". Ghost Bet button |
+| 3-5 s | "You join at the next round start (0:12)" if a bot slot is free, else "Next match 0:40". Ghost Bet button |
 | ≤20 s | On the hub, 3-2-1, tutorial callouts. No popups |
 | ~35 s | Result: "+10" or "Top 40%! +10" and JOIN |
-| 45-60 s | Next round or next arena. Daily reward at first death or match end |
+| 45-60 s | Next round or next match. Daily reward at first death or match end |
 
 **First session:** invite prompt (`SocialService:CanSendGameInviteAsync`, `PromptGameInvite`) after match 2 and after a near-miss. `AvatarEditorService:PromptSetFavorite` after the first final 3. `ExperienceNotificationService:PromptOptIn` (verify) after the first win. Each once per session.
 
@@ -212,7 +212,7 @@ The 4 s win spotlight and slow-mo final fall give cosmetics an audience.
 |---|---|---|
 | 1 | `RoundManager.luau`: fewest survives, LAST IN, zone snapshot, T-3 lock, 1 s counts; drop the coin flip; new `Config.luau` timings | 2 d |
 | 2 | `Arena.luau`: modular hub with 4 retracting arms, Persistent, reset | 3 d |
-| 3 | Two out-of-phase arenas, bot-slot takeover, JOIN, `ClientReady` | 3 d |
+| 3 | Big count screens, bot-slot takeover for joiners, `ClientReady` | 1.5 d |
 | 4 | `Bots.luau` rewrite: fair inputs, 4 types, traits, flip guard, budget, outfits, icons | 4 d |
 | 5 | `Hud.luau`/`UI.luau`: scaling, pills, crown, YOU COUNT, shove button | 3 d |
 | 6 | COLLAPSE FINALE | 1 d |
