@@ -10,11 +10,13 @@ local Cosmetics = require(script.Cosmetics)
 local Leaderboard = require(script.Leaderboard)
 local RoundManager = require(script.RoundManager)
 local ShoveService = require(script.ShoveService)
+local TrollService = require(script.TrollService)
 
 local boardLabel = Arena.buildWorld()
 DataService.init()
 Cosmetics.init(RoundManager)
 ShoveService.init(RoundManager)
+TrollService.init(RoundManager)
 Leaderboard.init(boardLabel)
 
 task.spawn(RoundManager.run)

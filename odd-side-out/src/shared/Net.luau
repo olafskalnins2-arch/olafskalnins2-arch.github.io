@@ -3,7 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Net = {}
 
-local EVENTS = { "Announce", "Effect", "Knockback", "Shove", "Data" }
+local EVENTS = { "Announce", "Effect", "Knockback", "Shove", "Data", "TrollTest" }
 local FUNCTIONS = { "Buy", "Equip", "GetData" }
 
 local folder: Folder? = nil

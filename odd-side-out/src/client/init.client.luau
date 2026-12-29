@@ -11,6 +11,8 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Hud = require(script.Hud)
 local Fx = require(script.Fx)
 local ShopUI = require(script.ShopUI)
+local Reel = require(script.Reel)
+local TrollUI = require(script.TrollUI)
 
 local player = Players.LocalPlayer
 local State = ReplicatedStorage:WaitForChild("GameState")
@@ -40,7 +42,7 @@ local ShoveRemote = Net.get("Shove")
 local lastShove = -100
 
 local function cooldown(): number
-	return if State:GetAttribute("Twist") == "FRENZY" then Config.SHOVE_COOLDOWN_FRENZY else Config.SHOVE_COOLDOWN
+	return if State:GetAttribute("Event") == "FRENZY" then Config.SHOVE_COOLDOWN_FRENZY else Config.SHOVE_COOLDOWN
 end
 
 local function canShove(): boolean
@@ -148,14 +150,50 @@ function handlers.collapse()
 	Fx.shake(0.9)
 end
 
-function handlers.drop(side)
-	local x = (if side == "Left" then -1 else 1) * Config.Arena.PLATFORM_OFFSET
-	local pos = Vector3.new(x, Config.Arena.Y, 0)
-	Fx.play("collapse", 0.4, pos)
+function handlers.drop()
+	Fx.play("collapse", 0.4)
 	task.delay(1, function()
-		Fx.play("fall", 0.9, pos)
+		Fx.play("fall", 0.9)
 		Fx.shake(0.5)
 	end)
+end
+
+function handlers.reel(data)
+	ShopUI.close()
+	Reel.show(data)
+end
+
+local function myRoot(): BasePart?
+	local char = player.Character
+	return char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+function handlers.wind(data)
+	Fx.play("shove", 0.5)
+	Fx.shake(0.3)
+	local root = myRoot()
+	if root and player:GetAttribute("InMatch") and typeof(data.dir) == "Vector3" then
+		root.AssemblyLinearVelocity += data.dir * math.clamp(data.force, 0, 90) + Vector3.new(0, 8, 0)
+	end
+end
+
+function handlers.quake()
+	Fx.play("collapse", 0.5)
+	Fx.shake(1.1)
+end
+
+function handlers.swap(data)
+	Fx.play("go", 1.6, data.a)
+	Fx.play("go", 1.6, data.b)
+end
+
+function handlers.reviveQueued()
+	TrollUI.hideRevive()
+	Hud.announce("REVIVE READY", "You jump back in at the next round", Color3.fromRGB(120, 255, 160), 3)
+end
+
+function handlers.trollQueued(id)
+	Hud.toast(id .. " fires in the next round", Color3.fromRGB(255, 200, 80))
 end
 
 function handlers.shove(pos)
@@ -183,6 +221,9 @@ function handlers.eliminated(data)
 		sub = "ONE player sealed your fate. #" .. data.place .. " of " .. data.total
 	end
 	Hud.announce("ELIMINATED", sub, Color3.fromRGB(255, 80, 80), 3.5)
+	if data.canRevive then
+		TrollUI.offerRevive()
+	end
 	maybePrompt()
 end
 

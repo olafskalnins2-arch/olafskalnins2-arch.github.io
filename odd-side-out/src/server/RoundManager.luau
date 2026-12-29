@@ -1,4 +1,5 @@
--- The core loop: intermission -> rounds on the bridge -> winner -> repeat.
+-- The core loop. Same game every round (pick a platform, survive), but every round
+-- rolls a new MAP + MODE + EVENT, revealed on a slot-machine reel.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,7 +13,10 @@ local DataService = require(script.Parent.DataService)
 
 local Round = {}
 Round.phase = "WAITING"
-Round.twist = "NONE"
+Round.mode = "CLASSIC"
+Round.event = "NONE"
+Round.layout = 2
+Round.countsHidden = false
 Round.entries = {} -- contestants alive in the current round
 Round.Arena = Arena
 Round.tryShove = nil :: any -- set by ShoveService
@@ -24,6 +28,12 @@ State.Parent = ReplicatedStorage
 
 local Announce, Effect
 local DEFAULT_GRAVITY = Workspace.Gravity
+local currentMap = Config.Maps[1]
+local fakeUntil = 0 -- LIAR troll: screens lie until this time
+local goldenNext = false -- GOLDEN troll: next round pays 3x
+local trollQueue = {} -- trolls waiting for a running round
+local matchEntries = {} -- everyone who started this match
+local pendingRevive = {} -- [Player] = true
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -38,6 +48,29 @@ end
 local function announce(title: string, sub: string?, color: Color3?, duration: number?)
 	Announce:FireAllClients(title, sub or "", color or Color3.new(1, 1, 1), duration or 2.5)
 end
+
+-- Shuffle bags: every item once before any repeats, so the full cycle shows in ~15 min.
+local function newBag(items)
+	local bag = { items = items, left = {} }
+	function bag.next(skip: { [string]: boolean }?)
+		if #bag.left == 0 then
+			bag.left = table.clone(bag.items)
+		end
+		for _ = 1, #bag.left do
+			local idx = math.random(#bag.left)
+			local pick = bag.left[idx]
+			local key = if type(pick) == "table" then pick.id else pick
+			if not (skip and skip[key]) or #bag.left == 1 then
+				table.remove(bag.left, idx)
+				return pick
+			end
+		end
+		return table.remove(bag.left, 1)
+	end
+	return bag
+end
+local mapBag = newBag(Config.Maps)
+local eventBag = newBag(Config.EventOrder)
 
 function Round.getChar(e): Model?
 	if e.player then
@@ -72,23 +105,23 @@ local function present(e): boolean
 	return e.isBot or (e.player ~= nil and e.player.Parent == Players)
 end
 
-function Round.countSides(): (number, number, { [any]: string })
-	local left, right, where = 0, 0, {}
+-- Live count per platform, plus where everyone is.
+function Round.countPlatforms(): ({ number }, { [any]: number })
+	local counts, where = {}, {}
+	for i = 1, Round.layout do
+		counts[i] = 0
+	end
 	for _, e in Round.entries do
 		local root = Round.getParts(e)
 		if root then
-			local side = Arena.sideOf(root.Position)
-			if side then
-				where[e] = side
-				if side == "Left" then
-					left += 1
-				else
-					right += 1
-				end
+			local i = Arena.platformOf(root.Position)
+			if i then
+				where[e] = i
+				counts[i] += 1
 			end
 		end
 	end
-	return left, right, where
+	return counts, where
 end
 
 local function aliveCount(): number
@@ -131,18 +164,26 @@ local function setWalk(speed: number)
 	end
 end
 
-local function applyTwist(id: string)
-	if id == "LOWGRAV" then
-		Workspace.Gravity = 75
-	end
-	setWalk(if id == "SPEED" then 30 else 16)
+local function baseGravity(): number
+	return currentMap.gravity or DEFAULT_GRAVITY
 end
 
-local function resetTwist()
+local function applyEvent(id: string)
+	Workspace.Gravity = if id == "LOWGRAV" then 70 else baseGravity()
+	setWalk(if id == "SPEED" then 30 else 16)
+	if id == "BLACKOUT" then
+		Arena.setBlackout(true, currentMap)
+	end
+end
+
+local function resetEvent()
 	Workspace.Gravity = DEFAULT_GRAVITY
 	setWalk(16)
-	Round.twist = "NONE"
-	State:SetAttribute("Twist", "NONE")
+	Arena.setBlackout(false, currentMap)
+	Round.event = "NONE"
+	Round.countsHidden = false
+	State:SetAttribute("Event", "NONE")
+	State:SetAttribute("Golden", false)
 end
 
 local function setInMatch(entries, value: boolean)
@@ -151,6 +192,97 @@ local function setInMatch(entries, value: boolean)
 			e.player:SetAttribute("InMatch", value)
 		end
 	end
+end
+
+-- Push everyone the same way. Clients move themselves, bots are pushed here.
+local function windGust(force: number)
+	local a = math.random() * math.pi * 2
+	local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+	Effect:FireAllClients("wind", { dir = dir, force = force })
+	for _, e in Round.entries do
+		if e.isBot then
+			local root = Round.getParts(e)
+			if root then
+				root.AssemblyLinearVelocity += dir * force + Vector3.new(0, 8, 0)
+			end
+		end
+	end
+end
+
+local function swapTwo(): (string?, string?)
+	local alive = {}
+	for _, e in Round.entries do
+		if Round.getParts(e) then
+			table.insert(alive, e)
+		end
+	end
+	if #alive < 2 then
+		return nil, nil
+	end
+	local a = table.remove(alive, math.random(#alive))
+	local b = table.remove(alive, math.random(#alive))
+	local ra, _, ca = Round.getParts(a)
+	local rb, _, cb = Round.getParts(b)
+	if not (ra and rb and ca and cb) then
+		return nil, nil
+	end
+	local cfA, cfB = ra.CFrame, rb.CFrame
+	ca:PivotTo(cfB)
+	cb:PivotTo(cfA)
+	Effect:FireAllClients("swap", { a = cfA.Position, b = cfB.Position })
+	return a.name, b.name
+end
+
+-- Runs a troll now. Only called while a round is RUNNING.
+local function runTroll(id: string, buyerName: string)
+	if id == "EARTHQUAKE" then
+		Arena.crumble(5)
+		Effect:FireAllClients("quake")
+		announce(buyerName .. " BOUGHT EARTHQUAKE!", "Watch your step", Color3.fromRGB(255, 160, 40), 2)
+	elseif id == "WIND" then
+		windGust(70)
+		announce(buyerName .. " BOUGHT WIND BLAST!", "Hold on!", Color3.fromRGB(160, 220, 255), 2)
+	elseif id == "SWAP" then
+		local a, b = swapTwo()
+		if a then
+			announce(buyerName .. " BOUGHT SWAP!", a .. " <-> " .. b, Color3.fromRGB(200, 120, 255), 2)
+		end
+	elseif id == "LIAR" then
+		fakeUntil = now() + 4
+		announce(buyerName .. " BOUGHT FAKE COUNTS!", "Don't trust the screens", Color3.fromRGB(255, 80, 80), 2)
+	end
+end
+
+-- Called by TrollService after a purchase. Returns false only if it cannot ever apply.
+function Round.troll(id: string, buyer: Player): boolean
+	local name = buyer.DisplayName
+	if id == "GOLDEN" then
+		goldenNext = true
+		announce(name .. " BOUGHT A GOLDEN ROUND!", "Next round pays 3x coins to EVERYONE", Color3.fromRGB(255, 215, 60), 3)
+		return true
+	elseif id == "REVIVE" then
+		local wasIn = false
+		for _, e in matchEntries do
+			if e.player == buyer then
+				wasIn = true
+			end
+		end
+		if wasIn and not Round.entryOf(buyer) and Round.phase ~= "INTERMISSION" and Round.phase ~= "WAITING" and Round.phase ~= "GAMEOVER" then
+			pendingRevive[buyer] = true
+			Effect:FireClient(buyer, "reviveQueued")
+		else
+			-- Could not revive: pay coins instead so the purchase is never wasted
+			DataService.addCoins(buyer, Config.REVIVE_FALLBACK_COINS, true)
+		end
+		return true
+	end
+	if Round.phase == "RUNNING" then
+		runTroll(id, name)
+	else
+		table.insert(trollQueue, { id = id, name = name })
+		Effect:FireClient(buyer, "trollQueued", id)
+	end
+	return true
 end
 
 -- Kills anything that falls into the void (players in the lobby too).
@@ -184,26 +316,44 @@ local function killLoop()
 	end)
 end
 
+local HARD_FIRST = { BLIND = true, LIAR = true, BLACKOUT = true }
+
 -- One round. Returns survivors (empty = nobody made it), plus the margin.
 local function runRound(roundNum: number, entries)
-	local twistId = "NONE"
-	if roundNum > 1 then
-		twistId = Config.TwistOrder[math.random(#Config.TwistOrder)]
+	-- Roll the round
+	currentMap = mapBag.next()
+	local alive = #entries
+	local layout = Config.layoutFor(alive)
+	local mode = "CLASSIC"
+	if roundNum > 1 and alive >= 5 and Round.mode ~= "MIRROR" and math.random() < Config.MIRROR_CHANCE then
+		mode = "MIRROR"
 	end
-	Round.twist = twistId
-	State:SetAttribute("Twist", twistId)
-	State:SetAttribute("Round", roundNum)
-	State:SetAttribute("LeftCount", 0)
-	State:SetAttribute("RightCount", 0)
+	local event = eventBag.next(if roundNum == 1 then HARD_FIRST else nil)
+	local golden = event == "GOLDEN" or goldenNext
+	goldenNext = false
 
-	Arena.build()
+	Round.layout = layout
+	Round.mode = mode
+	Round.event = event
+	State:SetAttribute("Round", roundNum)
+	State:SetAttribute("Layout", layout)
+	State:SetAttribute("Mode", mode)
+	State:SetAttribute("Event", event)
+	State:SetAttribute("Map", currentMap.name)
+	State:SetAttribute("Golden", golden)
+	for i = 1, 4 do
+		State:SetAttribute("Count" .. i, 0)
+	end
+
+	Arena.applyMap(currentMap)
+	Arena.build(layout, currentMap)
 	local placed = {}
-	for i, e in entries do
+	for _, e in entries do
 		if ensureChar(e) then
 			local root, hum, char = Round.getParts(e)
 			if root and hum and char then
 				hum.PlatformStand = false
-				char:PivotTo(Arena.bridgeSpawn(#placed + 1, #entries))
+				char:PivotTo(Arena.hubSpawn(#placed + 1, #entries))
 				root.AssemblyLinearVelocity = Vector3.zero
 				root.Anchored = true
 				table.insert(placed, e)
@@ -217,12 +367,14 @@ local function runRound(roundNum: number, entries)
 	local duration =
 		math.max(Config.BRIDGE_TIME_MIN, Config.BRIDGE_TIME_START - (roundNum - 1) * Config.BRIDGE_TIME_STEP)
 	setPhase("COUNTDOWN", Config.COUNTDOWN)
-	local tw = Config.Twists[twistId]
-	if twistId ~= "NONE" then
-		announce("ROUND " .. roundNum, "TWIST: " .. tw.name .. " - " .. tw.desc, Color3.fromRGB(255, 120, 255), Config.COUNTDOWN)
-	else
-		announce("ROUND " .. roundNum, "The side with FEWER players survives", Color3.fromRGB(255, 230, 90), Config.COUNTDOWN)
-	end
+	Effect:FireAllClients("reel", {
+		round = roundNum,
+		map = currentMap.name,
+		mode = mode,
+		event = event,
+		layout = layout,
+		golden = golden,
+	})
 	task.wait(Config.COUNTDOWN)
 
 	for _, e in placed do
@@ -236,7 +388,7 @@ local function runRound(roundNum: number, entries)
 			end
 		end
 	end
-	applyTwist(twistId)
+	applyEvent(event)
 	setPhase("RUNNING", duration)
 	Effect:FireAllClients("go")
 	local endsAt = now() + duration
@@ -246,22 +398,46 @@ local function runRound(roundNum: number, entries)
 		end
 	end
 
-	-- Live counting: this is the whole mind game.
+	-- Queued trolls fire 2 s into the round
+	task.delay(2, function()
+		while #trollQueue > 0 and Round.phase == "RUNNING" do
+			local t = table.remove(trollQueue, 1)
+			runTroll(t.id, t.name)
+			task.wait(1.2)
+		end
+	end)
+
+	local nextGust = now() + 2.5
+	local nextCrumble = now() + 3
 	local earlyWinner = nil
 	while now() < endsAt do
-		local left, right = Round.countSides()
+		local counts = Round.countPlatforms()
 		local remaining = endsAt - now()
-		local hidden = twistId == "BLIND" and remaining <= Config.HIDDEN_TIME
-		Arena.setCounter("Left", if hidden then "?" else tostring(left))
-		Arena.setCounter("Right", if hidden then "?" else tostring(right))
-		State:SetAttribute("LeftCount", if hidden then -1 else left)
-		State:SetAttribute("RightCount", if hidden then -1 else right)
-		local alive = aliveCount()
-		State:SetAttribute("Alive", alive)
+		local hidden = event == "BLIND" and remaining <= Config.HIDDEN_TIME
+		local lying = (event == "LIAR" and remaining <= 4) or now() < fakeUntil
+		Round.countsHidden = hidden
+		for i = 1, layout do
+			local shown = counts[i]
+			if lying then
+				shown = math.random(0, math.max(3, alive // 2))
+			end
+			Arena.setCount(i, if hidden then "?" else tostring(shown))
+			State:SetAttribute("Count" .. i, if hidden then -1 else shown)
+		end
+		if event == "WIND" and now() >= nextGust then
+			nextGust = now() + 3 + math.random() * 1.5
+			windGust(45)
+		end
+		if event == "CRUMBLE" and now() >= nextCrumble then
+			nextCrumble = now() + 1.6
+			Arena.crumble(2)
+		end
+		local left = aliveCount()
+		State:SetAttribute("Alive", left)
 		if remaining <= Config.WARNING_TIME then
 			Arena.flash(math.floor(remaining * 4) % 2 == 0)
 		end
-		if alive <= 1 then
+		if left <= 1 then
 			for _, e in placed do
 				if present(e) and Round.getParts(e) then
 					earlyWinner = e
@@ -271,54 +447,89 @@ local function runRound(roundNum: number, entries)
 		end
 		task.wait(0.1)
 	end
+	Round.countsHidden = false
 
 	if earlyWinner or aliveCount() == 0 then
 		setPhase("RESULT")
 		task.wait(1)
-		return if earlyWinner then { earlyWinner } else {}, 0
+		return if earlyWinner then { earlyWinner } else {}, 0, golden
 	end
 
-	-- Collapse
+	-- Collapse, then the snapshot decides
 	setPhase("COLLAPSE")
 	Effect:FireAllClients("collapse")
 	Arena.collapseBridge()
 	task.wait(1.4)
-
-	local left, right, where = Round.countSides()
-	Arena.setCounter("Left", tostring(left))
-	Arena.setCounter("Right", tostring(right))
-	State:SetAttribute("LeftCount", left)
-	State:SetAttribute("RightCount", right)
-
-	local fall
-	if left == right then
-		announce("TIE!", left .. " vs " .. right .. "  -  flipping a coin...", Color3.fromRGB(255, 230, 90), 1.8)
-		task.wait(1.8)
-		fall = if math.random() < 0.5 then "Left" else "Right"
-	else
-		fall = if left > right then "Left" else "Right"
+	if event == "BLACKOUT" then
+		Arena.setBlackout(false, currentMap)
 	end
-	local safe = if fall == "Left" then "Right" else "Left"
-	local fallColor = if fall == "Left" then Config.Arena.LEFT_COLOR else Config.Arena.RIGHT_COLOR
+
+	local counts, where = Round.countPlatforms()
+	local occupied = {}
+	for i = 1, layout do
+		Arena.setCount(i, tostring(counts[i]))
+		State:SetAttribute("Count" .. i, counts[i])
+		if counts[i] > 0 then
+			table.insert(occupied, i)
+		end
+	end
+	if #occupied == 0 then
+		setPhase("RESULT")
+		return {}, 0, golden
+	end
+
+	-- Which platforms fall
+	local target = counts[occupied[1]]
+	for _, i in occupied do
+		target = if mode == "MIRROR" then math.min(target, counts[i]) else math.max(target, counts[i])
+	end
+	local falling = {}
+	for _, i in occupied do
+		if counts[i] == target then
+			table.insert(falling, i)
+		end
+	end
+	if #falling == #occupied and #occupied > 1 then
+		announce("TIE!", "Picking one at random...", Color3.fromRGB(255, 230, 90), 1.6)
+		task.wait(1.6)
+		falling = { falling[math.random(#falling)] }
+	end
+	local fallSet = {}
+	for _, i in falling do
+		fallSet[i] = true
+	end
 
 	setPhase("RESULT")
-	local sub = Config.SideNames.Left .. " " .. left .. "  vs  " .. right .. " " .. Config.SideNames.Right
-	if left == 0 or right == 0 then
-		sub = "Everyone picked the same side. Nobody survives."
+	local names = {}
+	for _, i in falling do
+		table.insert(names, Config.Platforms[i].name)
 	end
-	announce(Config.SideNames[fall] .. " FALLS!", sub, fallColor, 2.6)
-	Effect:FireAllClients("drop", fall)
-	Arena.dropSide(fall)
+	local sub = mode == "MIRROR" and "Mirror round: the LEAST crowded fell" or "The MOST crowded fell"
+	if #occupied == 1 then
+		sub = "Everyone picked the same platform. Nobody survives."
+	end
+	announce(table.concat(names, " + ") .. " FALLS!", sub, Config.Platforms[falling[1]].color, 2.6)
+	Effect:FireAllClients("drop", falling)
+	-- Empty platforms drop too: everything but the safe ones goes
+	local dropList = {}
+	for i = 1, layout do
+		if fallSet[i] or counts[i] == 0 then
+			table.insert(dropList, i)
+		end
+	end
+	Arena.dropPlatforms(dropList)
 	task.wait(2.2)
 
 	local survivors = {}
 	for _, e in placed do
-		if where[e] == safe and present(e) and Round.getParts(e) then
+		local i = where[e]
+		if i and not fallSet[i] and present(e) and Round.getParts(e) then
 			table.insert(survivors, e)
 		end
 	end
-	local margin = math.abs(left - right)
-	return survivors, margin
+	local safeCount = #survivors
+	local margin = math.abs(target - safeCount)
+	return survivors, margin, golden
 end
 
 local function gatherEntries()
@@ -349,6 +560,8 @@ local function runGame()
 	if realPlayers(entries) == 0 then
 		return
 	end
+	matchEntries = entries
+	pendingRevive = {}
 	local total = #entries
 	State:SetAttribute("Total", total)
 	local realCount = realPlayers(entries)
@@ -367,14 +580,26 @@ local function runGame()
 				table.insert(still, e)
 			end
 		end
+		-- Revives bought since the last round jump back in
+		for player in pendingRevive do
+			if player.Parent == Players then
+				for _, e in matchEntries do
+					if e.player == player then
+						table.insert(still, e)
+						announce(player.DisplayName .. " REVIVED!", "Bought a second chance", Color3.fromRGB(120, 255, 160), 2)
+					end
+				end
+			end
+		end
+		pendingRevive = {}
 		current = still
-		-- Stop when one is left, or when only bots are left (nobody wants to watch bots finish)
+		-- Stop when one is left, or when only bots are left
 		if #current <= 1 or (roundNum > 0 and realPlayers(current) == 0) then
 			break
 		end
 		roundNum += 1
-		local survivors, margin = runRound(roundNum, current)
-		resetTwist()
+		local survivors, margin, golden = runRound(roundNum, current)
+		resetEvent()
 
 		if #survivors == 0 then
 			replays += 1
@@ -394,19 +619,28 @@ local function runGame()
 			for _, e in current do
 				if not surviving[e] and e.player and e.player.Parent then
 					e.player:SetAttribute("InMatch", false)
-					Effect:FireClient(e.player, "eliminated", { place = place, total = total, margin = margin })
+					Effect:FireClient(e.player, "eliminated", { place = place, total = total, margin = margin, canRevive = #survivors >= 2 })
 				end
 			end
 			for _, e in survivors do
 				if e.player then
 					DataService.inc(e.player, "rounds", 1)
-					local got = DataService.addCoins(e.player, Config.REWARD_SURVIVE * roundNum)
+					local mult = if golden then 3 else 1
+					local got = DataService.addCoins(e.player, Config.REWARD_SURVIVE * roundNum * mult)
 					Effect:FireClient(e.player, "survived", { coins = got, left = #survivors })
 				end
 			end
 			current = survivors
 		end
 	end
+
+	-- Unused revives become coins
+	for player in pendingRevive do
+		if player.Parent then
+			DataService.addCoins(player, Config.REVIVE_FALLBACK_COINS, true)
+		end
+	end
+	pendingRevive = {}
 
 	-- Results
 	setPhase("GAMEOVER", Config.WIN_CELEBRATION)
@@ -444,12 +678,12 @@ local function runGame()
 end
 
 local function cleanup()
-	resetTwist()
-	setInMatch(Round.entries, false)
+	resetEvent()
+	trollQueue = {}
+	matchEntries = {}
 	for _, p in Players:GetPlayers() do
 		p:SetAttribute("InMatch", false)
 	end
-	-- Everyone still standing in the arena goes back to the lobby
 	for _, e in Round.entries do
 		if e.player and e.player.Parent then
 			pcall(function()

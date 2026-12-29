@@ -16,7 +16,7 @@ function Shove.init(Round)
 			return false
 		end
 		local now = os.clock()
-		local cd = if Round.twist == "FRENZY" then Config.SHOVE_COOLDOWN_FRENZY else Config.SHOVE_COOLDOWN
+		local cd = if Round.event == "FRENZY" then Config.SHOVE_COOLDOWN_FRENZY else Config.SHOVE_COOLDOWN
 		if lastUse[entry.id] and now - lastUse[entry.id] < cd - 0.25 then
 			return false
 		end
@@ -54,7 +54,9 @@ function Shove.init(Round)
 		local dir = r2.Position - root.Position
 		dir = Vector3.new(dir.X, 0, dir.Z)
 		dir = if dir.Magnitude > 0.1 then dir.Unit else Vector3.new(look.X, 0, look.Z).Unit
-		local force = Config.SHOVE_FORCE * (if Round.twist == "LOWGRAV" then 1.3 else 1)
+		local force = Config.SHOVE_FORCE
+			* (if Round.event == "LOWGRAV" then 1.3 else 1)
+			* (if Round.event == "FRENZY" then 1.4 else 1)
 		local vel = dir * force + Vector3.new(0, Config.SHOVE_LIFT, 0)
 		if best.player then
 			Knockback:FireClient(best.player, vel)

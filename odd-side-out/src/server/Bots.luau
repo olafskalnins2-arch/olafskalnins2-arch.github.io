@@ -18,13 +18,38 @@ local IDLE_ANIM = "rbxassetid://507766388"
 local counter = 0
 local folder: Folder? = nil
 
+-- Personalities. Bots only see the same counts humans see, and react with human delay.
+local TYPES = {
+	{ id = "HERDER", weight = 30 }, -- follows the crowd, panics late (easy prey)
+	{ id = "CONTRARIAN", weight = 25 }, -- keeps moving to the safest platform
+	{ id = "LATE", weight = 20 }, -- waits in the middle, sprints at the last second
+	{ id = "READER", weight = 15 }, -- predicts where the contrarians go and avoids that too
+	{ id = "BLUFFER", weight = 10 }, -- fakes out, then commits
+}
+
+local function rollType(): string
+	local total = 0
+	for _, t in TYPES do
+		total += t.weight
+	end
+	local r = math.random() * total
+	for _, t in TYPES do
+		r -= t.weight
+		if r <= 0 then
+			return t.id
+		end
+	end
+	return "HERDER"
+end
+
 function Bots.newEntry()
 	counter += 1
 	return {
 		isBot = true,
 		id = "b" .. counter,
 		name = "[BOT] " .. NAMES[math.random(#NAMES)],
-		iq = math.random(), -- 0 = dumb, 1 = reads the counts perfectly
+		kind = rollType(),
+		skill = 0.4 + math.random() * 0.6, -- chance to pick right when it decides
 	}
 end
 
@@ -106,43 +131,110 @@ function Bots.spawnModel(entry): Model?
 	return model
 end
 
+-- Safety score: lower = safer. In CLASSIC the most crowded falls, in MIRROR the least.
+local function safest(counts: { number }, n: number, mode: string, exclude: number?): number
+	local best, bestScore = 1, math.huge
+	for i = 1, n do
+		if i ~= exclude then
+			local c = counts[i] or 0
+			local score = if mode == "MIRROR" then -c else c
+			score += math.random() * 0.6 -- break ties like a human would
+			if score < bestScore then
+				best, bestScore = i, score
+			end
+		end
+	end
+	return best
+end
+
+local function busiest(counts: { number }, n: number): number
+	local best, bestC = 1, -1
+	for i = 1, n do
+		if (counts[i] or 0) > bestC then
+			best, bestC = i, counts[i] or 0
+		end
+	end
+	return best
+end
+
 -- Bot brain for one round. ctx = Round module.
 function Bots.think(entry, ctx, endsAt: number)
-	local side = if math.random() < 0.5 then "Left" else "Right"
-	local offset = Vector3.new(math.random(-9, 9), 0, math.random(-9, 9))
-	local decideAt = endsAt - (1.3 + math.random() * 4.5)
-	local decided = false
+	local n = ctx.layout
+	local mode = ctx.mode
+	local target = math.random(n)
+	local offset = Vector3.new(math.random(-8, 8), 0, math.random(-8, 8))
+	local reaction = 0.5 + math.random() * 0.7
+	local lastLook = 0
 	local lastShove = 0
+	local fakeOuts = if entry.kind == "BLUFFER" then 2 else 0
+	local committed = false
+	local lateAt = endsAt - (2 + math.random() * 1.5)
+	local hold = entry.kind == "LATE"
+
 	while ctx.phase == "RUNNING" do
 		local root, hum = ctx.getParts(entry)
-		if not root then
+		if not root or not hum then
 			return
 		end
 		pcall(function()
 			root:SetNetworkOwner(nil)
 		end)
 		local t = Workspace:GetServerTimeNow()
-		if not decided and t >= decideAt then
-			decided = true
-			if math.random() < 0.3 + entry.iq * 0.6 then
-				local left, right = ctx.countSides()
-				local mine = ctx.Arena.sideOf(root.Position)
-				if mine == "Left" then
-					left -= 1
-				elseif mine == "Right" then
-					right -= 1
+		local remaining = endsAt - t
+		local hidden = ctx.countsHidden
+		if t - lastLook >= reaction and not committed then
+			lastLook = t
+			local counts = ctx.countPlatforms()
+			local mine = ctx.Arena.platformOf(root.Position)
+			if mine then
+				counts[mine] -= 1
+			end
+			local smart = math.random() < entry.skill
+			if entry.kind == "HERDER" then
+				if remaining > 4 then
+					target = busiest(counts, n)
+				elseif smart and not hidden and math.random() < 0.4 then
+					target = safest(counts, n, mode)
+					committed = true
 				end
-				if left < right then
-					side = "Left"
-				elseif right < left then
-					side = "Right"
+			elseif entry.kind == "CONTRARIAN" then
+				if not hidden then
+					target = if smart then safest(counts, n, mode) else math.random(n)
+				end
+			elseif entry.kind == "LATE" then
+				if t >= lateAt then
+					hold = false
+					committed = true
+					if not hidden then
+						target = if smart then safest(counts, n, mode) else math.random(n)
+					end
+				end
+			elseif entry.kind == "READER" then
+				if remaining < 4 and not hidden then
+					-- everyone sees the safest one, so it will flood: take the second safest
+					local first = safest(counts, n, mode)
+					target = if smart and n > 2 then safest(counts, n, mode, first) else first
+					committed = true
+				end
+			elseif entry.kind == "BLUFFER" then
+				if fakeOuts > 0 and math.random() < 0.3 then
+					fakeOuts -= 1
+					target = (target % n) + 1
+				elseif remaining < 2.5 then
+					if smart and not hidden then
+						target = safest(counts, n, mode)
+					end
+					committed = true
 				end
 			end
-		elseif not decided and math.random() < 0.035 then
-			side = if side == "Left" then "Right" else "Left" -- fake-out
 		end
-		hum:MoveTo(ctx.Arena.sidePoint(side) + offset)
-		if t - lastShove > Config.SHOVE_COOLDOWN and math.random() < 0.12 and ctx.tryShove then
+		if hold then
+			hum:MoveTo(offset * 0.3 + Vector3.new(0, ctx.Arena.TOP + 3, 0))
+		else
+			hum:MoveTo(ctx.Arena.platformPoint(target) + offset)
+		end
+		local cd = if ctx.event == "FRENZY" then Config.SHOVE_COOLDOWN_FRENZY else Config.SHOVE_COOLDOWN
+		if t - lastShove > cd and math.random() < 0.12 and ctx.tryShove then
 			if ctx.tryShove(entry) then
 				lastShove = t
 			end

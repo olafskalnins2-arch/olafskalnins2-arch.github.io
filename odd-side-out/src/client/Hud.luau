@@ -33,35 +33,40 @@ local status = UI.label({ Size = UDim2.new(1, 0, 0.36, 0), Text = "", Font = UI.
 local timer = UI.label({ Position = UDim2.fromScale(0, 0.34), Size = UDim2.new(1, 0, 0.66, 0), Text = "" }, top)
 UI.new("UIScale", {}, timer)
 
--- Live counts
+-- Live counts, one box per platform (2-4)
 local counts = UI.new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0),
 	Position = UDim2.new(0.5, 0, 0, 146),
-	Size = UDim2.fromOffset(360, 64),
+	Size = UDim2.fromOffset(520, 60),
 	BackgroundTransparency = 1,
 	Visible = false,
+	Children = {
+		UI.new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 8),
+		}),
+	},
 }, gui)
-local function countBox(side: string, x: number)
-	local color = if side == "Left" then Config.Arena.LEFT_COLOR else Config.Arena.RIGHT_COLOR
+local countBoxes = {}
+for i, slot in Config.Platforms do
 	local box = UI.new("Frame", {
-		Position = UDim2.fromScale(x, 0),
-		Size = UDim2.fromScale(0.42, 1),
-		BackgroundColor3 = color,
+		LayoutOrder = i,
+		Size = UDim2.fromOffset(122, 60),
+		BackgroundColor3 = slot.color,
 		Children = { UI.corner(14), UI.stroke(Color3.new(0, 0, 0), 3) },
 	}, counts)
-	UI.label({ Size = UDim2.fromScale(0.55, 0.8), Position = UDim2.fromScale(0.05, 0.1), Text = Config.SideNames[side] }, box)
-	local n = UI.label({ Name = "N", Size = UDim2.fromScale(0.35, 0.9), Position = UDim2.fromScale(0.6, 0.05), Text = "0" }, box)
+	UI.label({ Size = UDim2.fromScale(0.58, 0.7), Position = UDim2.fromScale(0.04, 0.15), Text = slot.name }, box)
+	local n = UI.label({ Size = UDim2.fromScale(0.36, 0.9), Position = UDim2.fromScale(0.62, 0.05), Text = "0" }, box)
 	UI.new("UIScale", {}, n)
-	return n
+	countBoxes[i] = { box = box, n = n }
 end
-local leftN = countBox("Left", 0)
-local rightN = countBox("Right", 0.58)
-UI.label({ Position = UDim2.fromScale(0.42, 0.15), Size = UDim2.fromScale(0.16, 0.7), Text = "vs" }, counts)
 
+-- Current mode + event under the counts
 local twist = UI.label({
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 216),
-	Size = UDim2.fromOffset(500, 30),
+	Position = UDim2.new(0.5, 0, 0, 212),
+	Size = UDim2.fromOffset(560, 30),
 	Text = "",
 	TextColor3 = Color3.fromRGB(255, 130, 255),
 }, gui)
@@ -188,7 +193,7 @@ UI.label({
 	Font = UI.FONT_BODY,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Top,
-	Text = "1. Run to BLUE or ORANGE\n2. The CROWDED side falls\n3. Watch the counts, switch late\n4. Shove people off the bridge\n5. Last one standing wins",
+	Text = "1. Run to a platform\n2. The MOST crowded falls\n3. Watch the screens, switch late\n4. Shove people off\n5. Last one standing wins",
 }, tip)
 
 function Hud.setProfile(p)
@@ -222,28 +227,41 @@ local lastSecond = -1
 local lastPhase = ""
 
 local function updateCounts()
-	local l = State:GetAttribute("LeftCount") or 0
-	local r = State:GetAttribute("RightCount") or 0
-	local lt = if l < 0 then "?" else tostring(l)
-	local rt = if r < 0 then "?" else tostring(r)
-	if leftN.Text ~= lt then
-		leftN.Text = lt
-		UI.pop(leftN, 1.4)
-	end
-	if rightN.Text ~= rt then
-		rightN.Text = rt
-		UI.pop(rightN, 1.4)
+	local layout = State:GetAttribute("Layout") or 2
+	for i, cb in countBoxes do
+		cb.box.Visible = i <= layout
+		local v = State:GetAttribute("Count" .. i) or 0
+		local t = if v < 0 then "?" else tostring(v)
+		if cb.n.Text ~= t then
+			cb.n.Text = t
+			UI.pop(cb.n, 1.4)
+		end
 	end
 end
-State:GetAttributeChangedSignal("LeftCount"):Connect(updateCounts)
-State:GetAttributeChangedSignal("RightCount"):Connect(updateCounts)
+for i = 1, 4 do
+	State:GetAttributeChangedSignal("Count" .. i):Connect(updateCounts)
+end
+State:GetAttributeChangedSignal("Layout"):Connect(updateCounts)
 
 local function updateTwist()
-	local id = State:GetAttribute("Twist") or "NONE"
-	local t = Config.Twists[id]
-	twist.Text = if t and id ~= "NONE" then "TWIST: " .. t.name else ""
+	local mode = Config.Modes[State:GetAttribute("Mode") or "CLASSIC"]
+	local id = State:GetAttribute("Event") or "NONE"
+	local ev = Config.Events[id]
+	local parts = {}
+	if mode and State:GetAttribute("Mode") == "MIRROR" then
+		table.insert(parts, mode.name)
+	end
+	if ev and id ~= "NONE" then
+		table.insert(parts, ev.name)
+	end
+	if State:GetAttribute("Golden") and id ~= "GOLDEN" then
+		table.insert(parts, "3X COINS")
+	end
+	twist.Text = table.concat(parts, "  +  ")
 end
-State:GetAttributeChangedSignal("Twist"):Connect(updateTwist)
+State:GetAttributeChangedSignal("Event"):Connect(updateTwist)
+State:GetAttributeChangedSignal("Mode"):Connect(updateTwist)
+State:GetAttributeChangedSignal("Golden"):Connect(updateTwist)
 
 RunService.RenderStepped:Connect(function()
 	local phase = State:GetAttribute("Phase") or "WAITING"
@@ -255,8 +273,10 @@ RunService.RenderStepped:Connect(function()
 	if phase ~= lastPhase then
 		lastPhase = phase
 		counts.Visible = phase == "RUNNING" or phase == "COLLAPSE" or phase == "RESULT"
-		if phase == "INTERMISSION" or phase == "WAITING" then
+		if phase == "INTERMISSION" or phase == "WAITING" or phase == "GAMEOVER" then
 			twist.Text = ""
+		else
+			updateTwist()
 		end
 	end
 
